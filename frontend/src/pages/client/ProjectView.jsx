@@ -1,5 +1,7 @@
+import SubmissionDetails from "../../components/SubmissionDetails"
+import { projectContract } from "../../utils/projectProgress"
 import { useModal } from "../../hooks/useModal"
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback, useRef } from "react"
 import { useParams, Link, useNavigate } from "react-router-dom"
 import { motion, AnimatePresence } from "framer-motion"
 import {
@@ -16,6 +18,7 @@ import { clientApi, proposalApi, contractApi } from "../../services/api"
 export default function ProjectView() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const contractVersion = useRef(0)
   const showModal = useModal()
   const [project, setProject] = useState(null)
   const [proposals, setProposals] = useState([])
@@ -41,7 +44,7 @@ export default function ProjectView() {
   useEffect(() => {
     if (id) {
       fetchData()
-      fetchContract() // Always try to fetch contract
+
     }
   }, [id])
 
@@ -61,17 +64,20 @@ export default function ProjectView() {
     }
   }
 
-  const fetchContract = async () => {
+  const fetchContract = useCallback(async () => {
+    const version = ++contractVersion.current
     try {
       const res = await contractApi.getContracts()
-      const projectContract = res.data?.find(c => c.projectId === id)
-      if (projectContract) {
-         setContract(projectContract)
-      }
-    } catch (err) {
-      console.error("Failed to fetch contract:", err)
-    }
-  }
+      if (version === contractVersion.current) setContract(projectContract(res.data || [], id) || null)
+    } catch (err) { console.error("Failed to fetch contract:", err) }
+  }, [id])
+  useEffect(() => {
+    fetchContract()
+    const refresh = () => { if (!document.hidden) fetchContract() }
+    window.addEventListener("focus", refresh)
+    const timer = setInterval(refresh, 15000)
+    return () => { ++contractVersion.current; clearInterval(timer); window.removeEventListener("focus", refresh) }
+  }, [fetchContract])
 
   const handleMilestoneAction = async (milestoneId) => {
      setActionLoading(milestoneId)
@@ -327,7 +333,7 @@ export default function ProjectView() {
                           </div>
                         ) : (
                           contract?.milestones?.map((m, idx) => (
-                            <div key={m.id} className="flex items-center justify-between p-6 rounded-[1.5rem] bg-white border border-slate-100 shadow-sm group hover:border-indigo-200 transition-all">
+                            <div key={m.id} className="flex flex-wrap gap-4 items-center justify-between p-6 rounded-[1.5rem] bg-white border border-slate-100 shadow-sm group hover:border-indigo-200 transition-all">
                               <div className="flex items-center gap-6">
                                 <div className="w-10 h-10 rounded-full bg-slate-50 flex items-center justify-center text-xs font-black text-slate-400 border border-slate-100 group-hover:bg-indigo-600 group-hover:text-white transition-all">
                                   {idx + 1}
@@ -354,6 +360,7 @@ export default function ProjectView() {
                                   </Button>
                                 )}
                               </div>
+                              <SubmissionDetails milestone={m} />
                             </div>
                           ))
                         )}

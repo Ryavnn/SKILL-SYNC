@@ -1,5 +1,10 @@
+import WorkSubmissionDialog from "../../components/WorkSubmissionDialog"
+import SubmissionDetails from "../../components/SubmissionDetails"
+import { useAuth } from "../../hooks/useAuth"
+import { submissionBlockReason } from "../../utils/milestoneSubmission"
+import { projectContract } from "../../utils/projectProgress"
 import { useModal } from "../../hooks/useModal"
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback, useRef } from "react"
 import { useParams, Link, useNavigate } from "react-router-dom"
 import { motion, AnimatePresence } from "framer-motion"
 import {
@@ -15,6 +20,12 @@ import { clientApi, proposalApi, contractApi, messagingApi } from "../../service
 
 export default function FreelancerProjectView() {
   const { id } = useParams()
+  const { user } = useAuth()
+  const [submittingMilestone, setSubmittingMilestone] = useState(null)
+  const [submissionMilestone, setSubmissionMilestone] = useState(null)
+  const milestoneBusy = useRef(false)
+  const contractVersion = useRef(0)
+  const [contractError, setContractError] = useState("")
   const navigate = useNavigate()
   const showModal = useModal()
   const [openingMessages, setOpeningMessages] = useState(false)
@@ -46,11 +57,6 @@ export default function FreelancerProjectView() {
     }
   }, [id])
 
-  useEffect(() => {
-    if (isHired && id) {
-      fetchContract()
-    }
-  }, [id, isHired])
 
   const fetchProject = async () => {
     setLoading(true)
@@ -64,15 +70,44 @@ export default function FreelancerProjectView() {
     }
   }
 
-  const fetchContract = async () => {
+  const fetchContract = useCallback(async () => {
+    const version = ++contractVersion.current
     try {
       const res = await contractApi.getContracts()
-      const projectContract = res.data?.find(c => c.projectId === id)
-      if (projectContract) {
-        setContract(projectContract)
-      }
+      if (version !== contractVersion.current) return
+      setContract(projectContract(res.data || [], id) || null)
+      setContractError("")
     } catch (err) {
-      console.error("Failed to fetch contract:", err)
+      if (version === contractVersion.current) setContractError(err.message || "Could not refresh the contract.")
+    }
+  }, [id])
+
+  useEffect(() => {
+    if (!isHired || !id) return
+    fetchContract()
+    const refresh = () => { if (!document.hidden) fetchContract() }
+    window.addEventListener("focus", refresh)
+    const timer = setInterval(refresh, 15000)
+    return () => { ++contractVersion.current; clearInterval(timer); window.removeEventListener("focus", refresh) }
+  }, [id, isHired, fetchContract])
+
+  const submitMilestone = async (milestone, data) => {
+    const current = contract?.milestones?.find(item => item.id === milestone.id) || milestone
+    const blocked = submissionBlockReason(current, contract, user?.id)
+    if (milestoneBusy.current || blocked) throw new Error(blocked || 'A submission is already in progress.')
+    milestoneBusy.current = true
+    setSubmittingMilestone(milestone.id)
+    try {
+      const response = await contractApi.submitMilestone(milestone.id, data)
+      setContract(previous => previous && ({ ...previous, milestones: previous.milestones.map(item => item.id === milestone.id ? { ...item, ...response.data, status: 'submitted' } : item) }))
+      await fetchContract()
+
+    } catch (err) {
+      await fetchContract()
+      throw err
+    } finally {
+      milestoneBusy.current = false
+      setSubmittingMilestone(null)
     }
   }
 
@@ -162,6 +197,7 @@ export default function FreelancerProjectView() {
         </div>
       )}
 
+      {contractError && <p role="alert" className="text-red-600">{contractError} <Button variant="outline" size="sm" onClick={fetchContract}>Retry</Button></p>}
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <Link to="/freelancer/projects">
@@ -174,6 +210,7 @@ export default function FreelancerProjectView() {
         </Badge>
       </div>
 
+      {submissionMilestone && <WorkSubmissionDialog key={submissionMilestone.id} milestone={submissionMilestone} onClose={() => setSubmissionMilestone(null)} onSubmit={data => submitMilestone(submissionMilestone, data)} />}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Main Content */}
         <div className="lg:col-span-2 space-y-8">
@@ -205,7 +242,7 @@ export default function FreelancerProjectView() {
                   </div>
                   <div className="space-y-3">
                     {contract.milestones?.map((m, idx) => (
-                      <div key={m.id} className="flex items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-100 group hover:border-indigo-200 transition-all">
+                      <div key={m.id} className="flex flex-wrap gap-4 items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-100 group hover:border-indigo-200 transition-all">
                         <div className="flex items-center gap-4">
                           <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-xs font-black text-slate-400 border border-slate-100 group-hover:bg-indigo-600 group-hover:text-white transition-all">
                             {idx + 1}
@@ -215,31 +252,25 @@ export default function FreelancerProjectView() {
                             <p className="text-[10px] text-[var(--muted-foreground)] font-bold uppercase tracking-wider">KSh {parseFloat(m.amount).toLocaleString()}</p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-3">
                           <Badge variant={m.status === 'completed' || m.status === 'approved' || m.status === 'released' ? 'success' : m.status === 'submitted' ? 'warning' : 'secondary'} className="text-[9px] uppercase tracking-tighter">
                             {m.status}
                           </Badge>
                           
-                          {m.status === 'pending' && (
-                            <Button 
-                              size="sm" 
-                              onClick={() => {
-                                setSubmitting(true)
-                                contractApi.submitMilestone(m.id)
-                                  .then(() => {
-                                    showNotify('success', "Milestone submitted!")
-                                    fetchContract()
-                                  })
-                                  .catch(err => showNotify('error', err.message))
-                                  .finally(() => setSubmitting(false))
-                              }}
-                              disabled={submitting}
-                              className="h-7 text-[9px] font-black uppercase tracking-widest bg-indigo-600 hover:bg-indigo-700"
+                          {m.status === 'funded' && (
+                            <Button
+                              size="sm"
+                              onClick={() => setSubmissionMilestone(m)}
+                              disabled={Boolean(submittingMilestone) || Boolean(submissionBlockReason(m, contract, user?.id))}
+                              aria-describedby={`milestone-${m.id}-submission`}
+                              className="h-8 text-[10px] font-bold"
                             >
-                              Submit
+                              {submittingMilestone === m.id ? "Submitting..." : "Submit Work"}
                             </Button>
                           )}
+                          {['pending', 'funded', 'submitted'].includes(m.status) && <p id={`milestone-${m.id}-submission`} className="max-w-48 text-xs text-[var(--muted-foreground)]">{submissionBlockReason(m, contract, user?.id)}</p>}
                         </div>
+                        <SubmissionDetails milestone={m} />
                       </div>
                     ))}
                   </div>

@@ -53,10 +53,23 @@ class MilestoneResponseSchema(SQLAlchemyAutoSchema):
         load_instance = True
         include_fk = True
         include_pk = True
-        exclude = ('contract_id',)
+        exclude = ('contract_id', 'submission_notes', 'submission_links')
 
     amount = fields.Decimal(as_string=True)
     contractId = fields.UUID(attribute="contract_id")
+    submission = fields.Method('get_submission')
+
+    def get_submission(self, obj):
+        if obj.submission_notes is None and obj.submission_links is None and not obj.attachments:
+            return None
+        return {
+            'notes': obj.submission_notes or '',
+            'links': obj.submission_links or [],
+            'submittedAt': obj.submitted_at.isoformat() if obj.submitted_at else None,
+            'files': [{'id': str(a.id), 'name': a.name, 'size': a.size,
+                       'contentType': a.content_type,
+                       'downloadUrl': f'/api/milestones/{obj.id}/files/{a.id}'} for a in obj.attachments]
+        }
 
 
 class EscrowTransactionResponseSchema(SQLAlchemyAutoSchema):

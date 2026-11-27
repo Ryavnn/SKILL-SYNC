@@ -118,7 +118,7 @@ class PaperEscrowTest(unittest.TestCase):
         data=PaymentService().get_freelancer_earnings(str(self.worker.id))['data']
         self.assertEqual(data['paper_earned'],'400.00');self.assertEqual(data['paper_pending'],'600.00');self.assertEqual(data['live_earned'],'0')
         self.assertNotEqual(MilestoneService().approve_milestone(self.milestones[0].id,str(self.client.id))['status'],200)
-        self.assertEqual(ContractService().submit_milestone(self.milestones[1].id,str(self.worker.id))['status'],200)
+        self.assertEqual(ContractService().submit_milestone(self.milestones[1].id,str(self.worker.id), {'notes': 'Completed work is ready for review.'})['status'],200)
         self.assertEqual(ContractService().approve_milestone(self.milestones[1].id,str(self.client.id))['status'],200)
         db.session.refresh(self.contract)
         self.assertEqual(self.contract.status,'completed')
@@ -128,7 +128,7 @@ class PaperEscrowTest(unittest.TestCase):
     def test_insufficient_approval_rolls_back_and_submit_cannot_auto_fund(self):
         result=ContractService().approve_milestone(self.milestones[0].id,str(self.client.id));self.assertEqual(result['status'],400)
         db.session.refresh(self.milestones[0]);self.assertEqual(self.milestones[0].status,'submitted')
-        result=ContractService().submit_milestone(self.milestones[1].id,str(self.worker.id));self.assertEqual(result['status'],400)
+        result=ContractService().submit_milestone(self.milestones[1].id,str(self.worker.id), {'notes': 'Completed work is ready for review.'});self.assertEqual(result['status'],400)
         self.assertEqual(self.milestones[1].status,'pending')
     def test_topup_uses_total_deposits_not_spent_balance(self):
         self.fund();ContractService().approve_milestone(self.milestones[0].id,str(self.client.id))

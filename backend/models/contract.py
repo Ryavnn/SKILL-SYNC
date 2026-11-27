@@ -47,6 +47,9 @@ class Milestone(db.Model):
     status = db.Column(db.String(20), default='pending', nullable=False)
     submitted_at = db.Column(db.DateTime, nullable=True)
     approved_at = db.Column(db.DateTime, nullable=True)
+    submission_notes = db.Column(db.Text, nullable=True)
+    submission_links = db.Column(db.JSON, nullable=True)
+    attachments = db.relationship('MilestoneAttachment', backref='milestone', cascade='all, delete-orphan', order_by='MilestoneAttachment.created_at')
 
     # Relationships
     disputes = db.relationship('Dispute', backref='milestone', lazy=True, cascade='all, delete-orphan')
@@ -59,6 +62,17 @@ class Milestone(db.Model):
 
     def __repr__(self):
         return f'<Milestone {self.title} Order: {self.order} Status: {self.status}>'
+
+
+class MilestoneAttachment(db.Model):
+    __tablename__ = 'milestone_attachments'
+    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    milestone_id = db.Column(UUID(as_uuid=True), db.ForeignKey('milestones.id'), nullable=False, index=True)
+    storage_name = db.Column(db.String(100), nullable=False, unique=True)
+    name = db.Column(db.String(255), nullable=False)
+    size = db.Column(db.Integer, nullable=False)
+    content_type = db.Column(db.String(120), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
 
 class EscrowTransaction(db.Model):

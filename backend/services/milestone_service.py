@@ -14,7 +14,7 @@ class MilestoneService:
         self.repo = ContractRepository()
         self.validator = ContractValidationService()
 
-    def submit_milestone(self, milestone_id, user_id):
+    def submit_milestone(self, milestone_id, user_id, submission=None, files=None):
         """Freelancer submits work for a milestone → submitted."""
         milestone = self.repo.get_milestone_by_id(milestone_id)
         if not milestone:
@@ -51,17 +51,31 @@ class MilestoneService:
         if dispute_error:
             return dispute_error
 
+        from services.work_submission_service import WorkSubmissionService, SubmissionValidationError
+        from models.contract import MilestoneAttachment
+        storage = WorkSubmissionService()
         try:
+            notes, links, prepared = storage.validate(submission, files or [])
+        except SubmissionValidationError as error:
+            return {'error': str(error), 'status': 400}
+        saved_paths = []
+        try:
+            storage.save(prepared, saved_paths)
+            milestone.submission_notes = notes
+            milestone.submission_links = links
+            for item in prepared:
+                milestone.attachments.append(MilestoneAttachment(
+                    name=item['name'], storage_name=item['storage_name'],
+                    content_type=item['content_type'], size=len(item['contents'])))
             milestone.status = 'submitted'
             milestone.submitted_at = datetime.utcnow()
             db.session.commit()
-
-            trigger_milestone_submitted(milestone, contract)
-
-            return {"data": milestone, "status": 200}
-        except SQLAlchemyError as e:
+        except (SQLAlchemyError, OSError):
             db.session.rollback()
-            return {"error": str(e), "status": 500}
+            storage.cleanup(saved_paths)
+            return {'error': 'Could not save the work submission. Please try again.', 'status': 500}
+        trigger_milestone_submitted(milestone, contract)
+        return {"data": milestone, "status": 200}
 
     def approve_milestone(self, milestone_id, user_id):
         """Client approves a milestone → approved → triggers payment release."""

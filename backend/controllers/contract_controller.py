@@ -132,7 +132,12 @@ class ContractController:
     @jwt_required()
     def submit_milestone(self, id):
         user_id = get_jwt_identity()
-        result = self.contract_service.submit_milestone(id, user_id)
+        from services.work_submission_service import WorkSubmissionService, SubmissionValidationError
+        try:
+            submission, files = WorkSubmissionService.request_payload()
+        except SubmissionValidationError as error:
+            return {'error': str(error), 'status': 400}, 400
+        result = self.contract_service.submit_milestone(id, user_id, submission, files)
 
         if "error" in result:
             return {"error": result["error"], "status": result["status"]}, result["status"]

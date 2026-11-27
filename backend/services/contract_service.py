@@ -159,9 +159,9 @@ class ContractService:
             db.session.rollback()
             return {"error": str(e), "status": 500}
 
-    def submit_milestone(self, milestone_id, user_id):
+    def submit_milestone(self, milestone_id, user_id, submission=None, files=None):
         from services.milestone_service import MilestoneService
-        return MilestoneService().submit_milestone(milestone_id, user_id)
+        return MilestoneService().submit_milestone(milestone_id, user_id, submission, files)
 
     def approve_milestone(self, milestone_id, user_id):
         from services.milestone_service import MilestoneService

@@ -22,7 +22,7 @@ async function request(endpoint, options = {}) {
   const token = getToken()
 
   const headers = {
-    'Content-Type': 'application/json',
+    ...(!(options.body instanceof FormData) && { 'Content-Type': 'application/json' }),
     ...(token && { Authorization: `Bearer ${token}` }),
     ...options.headers,
   }
@@ -210,7 +210,7 @@ export const contractApi = {
   accept:       (id)      => request(`/contracts/${id}/accept`, { method: 'PATCH' }),
   reject:       (id)      => request(`/contracts/${id}/reject`, { method: 'PATCH' }),
   fund:         (id)      => request(`/contracts/${id}/fund`, { method: 'POST' }),
-  submitMilestone: (id)   => request(`/contracts/milestones/${id}/submit`, { method: 'PATCH' }),
+  submitMilestone: (id, payload) => request(`/contracts/milestones/${id}/submit`, { method: 'PATCH', body: payload }),
   approveMilestone: (id)  => request(`/contracts/milestones/${id}/approve`, { method: 'PATCH' }),
   addMilestone: (contractId, payload) => request(`/contracts/${contractId}/milestones/add`, { method: 'POST', body: JSON.stringify(payload) }),
 }
@@ -228,4 +228,14 @@ export const proposalApi = {
   submit: (payload) => request('/proposals/submit', { method: 'POST', body: JSON.stringify(payload) }),
   getProjectProposals: (projectId) => request(`/proposals/project/${projectId}`),
   updateStatus: (proposalId, payload) => request(`/proposals/${proposalId}/status`, { method: 'PATCH', body: JSON.stringify(payload) }),
+}
+
+// Private milestone files always use the same-origin API with a bearer header.
+export async function downloadMilestoneFile(milestoneId, fileId) {
+  const response = await fetch(`/api/milestones/${encodeURIComponent(milestoneId)}/files/${encodeURIComponent(fileId)}`, { headers: { Authorization: `Bearer ${getToken()}` } })
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}))
+    throw new Error(data.error || data.message || 'Could not download this file.')
+  }
+  return response.blob()
 }
