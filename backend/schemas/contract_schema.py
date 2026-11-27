@@ -66,6 +66,10 @@ class EscrowTransactionResponseSchema(SQLAlchemyAutoSchema):
         include_fk = True
 
     amount = fields.Decimal(as_string=True)
+    payment_mode = fields.Method('get_payment_mode')
+
+    def get_payment_mode(self, obj):
+        return 'paper' if obj.is_demo else 'live'
 
 
 class ContractResponseSchema(SQLAlchemyAutoSchema):
@@ -75,6 +79,27 @@ class ContractResponseSchema(SQLAlchemyAutoSchema):
         include_fk = True
         include_pk = True
         exclude = ('total_amount', 'project_id', 'freelancer_id', 'client_id')
+
+    escrowFunded = fields.Method('get_escrow_funded')
+    fundingRequired = fields.Method('get_funding_required')
+    escrowBalance = fields.Method('get_escrow_balance')
+    paymentMode = fields.Method('get_payment_mode')
+
+    def _funding(self, obj):
+        from services.escrow_service import EscrowService
+        return EscrowService().funding_state(obj)
+
+    def get_escrow_funded(self, obj):
+        return self._funding(obj)['funding_required'] in ('0', '0.00')
+
+    def get_funding_required(self, obj):
+        return self._funding(obj)['funding_required']
+
+    def get_escrow_balance(self, obj):
+        return self._funding(obj)['balance']
+
+    def get_payment_mode(self, obj):
+        return self._funding(obj)['payment_mode']
 
     totalAmount = fields.Decimal(attribute="total_amount", as_string=True, dump_only=True)
     projectId = fields.UUID(attribute="project_id", dump_only=True)

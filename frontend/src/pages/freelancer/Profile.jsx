@@ -51,7 +51,7 @@ export default function FreelancerProfile() {
           }
 
           if (userRes.status === 'fulfilled') {
-            const u = userRes.value.data?.user || userRes.value.user
+            const u = userRes.value.data?.user || userRes.value.data || userRes.value.user
             if (u) {
               setProfile(prev => ({ ...prev, name: u.name, email: u.email }))
               if (u.avatar) setAvatarPreview(u.avatar)

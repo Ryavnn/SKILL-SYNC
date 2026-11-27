@@ -1,5 +1,5 @@
 from app import db
-from models.contract import Milestone, EscrowTransaction
+from models.contract import Contract, Milestone, EscrowTransaction
 from repositories.contract_repository import ContractRepository
 from services.contract_validation_service import ContractValidationService
 from services.notification_trigger import trigger_milestone_submitted, trigger_milestone_approved, trigger_payment_released
@@ -20,7 +20,8 @@ class MilestoneService:
         if not milestone:
             return {"error": "Milestone not found", "status": 404}
 
-        contract = self.repo.get_contract_by_id(milestone.contract_id)
+        contract = Contract.query.filter_by(id=milestone.contract_id).with_for_update().populate_existing().first()
+        db.session.refresh(milestone)
         if not contract:
             return {"error": "Associated contract not found", "status": 404}
 
@@ -68,7 +69,8 @@ class MilestoneService:
         if not milestone:
             return {"error": "Milestone not found", "status": 404}
 
-        contract = self.repo.get_contract_by_id(milestone.contract_id)
+        contract = Contract.query.filter_by(id=milestone.contract_id).with_for_update().populate_existing().first()
+        db.session.refresh(milestone)
         if not contract:
             return {"error": "Associated contract not found", "status": 404}
 
@@ -95,25 +97,16 @@ class MilestoneService:
         try:
             milestone.status = 'approved'
             milestone.approved_at = datetime.utcnow()
-            db.session.commit()
-
-            trigger_milestone_approved(milestone, contract)
-
-            # Auto-release payment
             from services.escrow_service import EscrowService
-            escrow = EscrowService()
-            release_result = escrow.release_payment(milestone.id, contract.id)
-
-            if "error" in release_result:
-                # Payment release failed, but milestone is already approved
-                # Log the error — in production this would be retried
-                print(f"WARNING: Payment release failed for milestone {milestone_id}: {release_result['error']}")
-
-            # Check if all milestones are now completed
+            result = EscrowService().release_payment(milestone.id, contract.id, commit=False)
+            if 'error' in result:
+                db.session.rollback()
+                return result
             if self.repo.get_all_milestones_completed(contract.id):
-                from services.contract_service import ContractService
-                contract_svc = ContractService()
-                contract_svc.complete_contract(contract.id)
+                contract.status = 'completed'
+            db.session.commit()
+            trigger_milestone_approved(milestone, contract)
+            trigger_payment_released(milestone, contract)
 
             return {"data": milestone, "status": 200}
         except SQLAlchemyError as e:

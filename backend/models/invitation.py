@@ -1,14 +1,15 @@
 from app import db
 from datetime import datetime
 import uuid
+from sqlalchemy.dialects.postgresql import UUID
 
 class Invitation(db.Model):
     __tablename__ = 'invitations'
     
-    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
-    project_id = db.Column(db.String(36), db.ForeignKey('projects.id'), nullable=False)
-    freelancer_id = db.Column(db.String(36), db.ForeignKey('users.id'), nullable=False)
-    client_id = db.Column(db.String(36), db.ForeignKey('users.id'), nullable=False)
+    id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = db.Column(UUID(as_uuid=True), db.ForeignKey('projects.id'), nullable=False)
+    freelancer_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id'), nullable=False)
+    client_id = db.Column(UUID(as_uuid=True), db.ForeignKey('users.id'), nullable=False)
     
     message = db.Column(db.Text, nullable=True)
     status = db.Column(db.String(20), default='pending')  # pending, accepted, declined

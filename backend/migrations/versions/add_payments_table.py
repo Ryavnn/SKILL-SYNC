@@ -1,7 +1,7 @@
 """Add payments table for M-Pesa integration
 
 Revision ID: add_payments_table
-Revises: 
+Revises: add_invitations_table
 Create Date: 2026-03-28 19:16:00.000000
 
 """
@@ -11,7 +11,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision = 'add_payments_table'
-down_revision = None
+down_revision = 'add_invitations_table'
 branch_labels = None
 depends_on = None
 

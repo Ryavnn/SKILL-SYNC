@@ -1,5 +1,6 @@
+import { useNavigate } from "react-router-dom"
 import { motion } from "framer-motion"
-import { ArrowRight, Star, CheckCircle2, Zap, Shield, Users } from "lucide-react"
+import { ArrowRight, Star, CheckCircle2, Shield, Users } from "lucide-react"
 import { Button } from "../components/ui/button"
 import { Card, CardContent } from "../components/ui/card"
 import { Badge } from "../components/ui/badge"
@@ -19,6 +20,7 @@ const stagger = {
 }
 
 export default function Landing() {
+  const navigate = useNavigate()
   return (
     <div className="flex flex-col w-full">
       {/* ─── Hero Section ─── */}
@@ -52,20 +54,16 @@ export default function Landing() {
             </motion.p>
             
             <motion.div variants={fadeIn} className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-              <Button size="lg" className="h-14 px-8 text-lg font-bold rounded-full group">
+              <Button onClick={() => navigate("/marketplace")} size="lg" className="h-14 px-8 text-lg font-bold rounded-full group">
                 Find Your Specialist
                 <ArrowRight className="w-5 h-5 ml-2 group-hover:translate-x-1 transition-transform" />
               </Button>
-              <Button size="lg" variant="outline" className="h-14 px-8 text-lg font-bold rounded-full">
+              <Button onClick={() => navigate("/register")} size="lg" variant="outline" className="h-14 px-8 text-lg font-bold rounded-full">
                 Apply as Freelancer
               </Button>
             </motion.div>
 
-            <motion.div variants={fadeIn} className="flex items-center justify-center gap-8 pt-12 grayscale opacity-50">
-              <span className="font-bold flex items-center gap-2"><Zap className="w-5 h-5 fill-current" /> TechFlow</span>
-              <span className="font-bold flex items-center gap-2"><Shield className="w-5 h-5 fill-current" /> SecureScale</span>
-              <span className="font-bold flex items-center gap-2"><Users className="w-5 h-5 fill-current" /> TeamLink</span>
-            </motion.div>
+
           </motion.div>
         </div>
       </section>
@@ -83,9 +81,6 @@ export default function Landing() {
             <Card className="md:col-span-2 md:row-span-2 group overflow-hidden border-none shadow-xl shadow-indigo-500/5 bg-[var(--card)]">
               <CardContent className="p-8 lg:p-12 h-full flex flex-col justify-between">
                 <div className="space-y-4">
-                  <div className="w-12 h-12 bg-indigo-50 rounded-2xl flex items-center justify-center text-[var(--primary)]">
-                    <Zap className="w-6 h-6 fill-current" />
-                  </div>
                   <h3 className="text-3xl font-bold">AI Matching Engine</h3>
                   <p className="text-[var(--muted-foreground)] text-lg max-w-md">Our neural network matches project requirements with freelancer skills, availability, and past performance history in milliseconds.</p>
                 </div>
@@ -129,7 +124,7 @@ export default function Landing() {
             <Card className="md:col-span-1 group overflow-hidden border-none shadow-lg shadow-black/5 bg-[var(--card)]">
                <CardContent className="p-8 h-full flex flex-col justify-between bg-indigo-600 text-white">
                  <h3 className="text-2xl font-bold">Ready to scale your next big idea?</h3>
-                 <Button className="w-full bg-white text-indigo-600 hover:bg-white/90">Join Waitlist</Button>
+                 <Button onClick={() => navigate("/register")} className="w-full bg-white text-indigo-600 hover:bg-white/90">Get Started</Button>
                </CardContent>
             </Card>
           </div>

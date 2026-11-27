@@ -1,3 +1,4 @@
+import { useModal } from "../../hooks/useModal"
 import React, { useState, useEffect } from "react"
 import { useParams, Link, useNavigate } from "react-router-dom"
 import { motion, AnimatePresence } from "framer-motion"
@@ -15,6 +16,7 @@ import { clientApi, proposalApi, contractApi } from "../../services/api"
 export default function ProjectView() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const showModal = useModal()
   const [project, setProject] = useState(null)
   const [proposals, setProposals] = useState([])
   const [contract, setContract] = useState(null)
@@ -75,7 +77,7 @@ export default function ProjectView() {
      setActionLoading(milestoneId)
      try {
        await contractApi.approveMilestone(milestoneId)
-       showNotify('success', "Milestone approved and payment released!")
+       showNotify('success', "Milestone approved. Check escrow history for the release status.")
        fetchContract()
      } catch (err) {
        showNotify('error', err.message || "Failed to approve milestone")
@@ -306,7 +308,7 @@ export default function ProjectView() {
                       <div className="flex items-center justify-between">
                         <div>
                           <CardTitle className="text-xl font-black uppercase tracking-tight">Project Milestones</CardTitle>
-                          <CardDescription className="text-xs font-bold uppercase tracking-widest">Track progress and release payments for completed work.</CardDescription>
+                          <CardDescription className="text-xs font-bold uppercase tracking-widest">Approve milestones to release their amounts from project escrow.</CardDescription>
                         </div>
                         {contract && (
                           <Badge variant={contract.status === 'active' ? 'success' : 'secondary'} className="text-[10px] uppercase font-black">
@@ -515,7 +517,7 @@ export default function ProjectView() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <Button variant="outline" size="sm" asChild className="font-black text-[9px] uppercase tracking-widest border-2">
-                    <Link to={`/freelancers/${project.assignedFreelancerId}`}>Profile</Link>
+                    <Link to={`/client/freelancer/${project.assignedFreelancerId}`}>Profile</Link>
                   </Button>
                   <Button 
                     size="sm" 
@@ -534,8 +536,8 @@ export default function ProjectView() {
               <CardTitle className="text-[10px] font-black uppercase tracking-widest">Platform Help</CardTitle>
             </CardHeader>
             <CardContent className="p-6 text-xs font-medium text-[var(--muted-foreground)] leading-relaxed space-y-4">
-              <p>Hire verified freelancers and use our escrow system to ensure safe payments.</p>
-              <Button variant="ghost" size="sm" className="w-full justify-start text-indigo-600 font-black uppercase tracking-widest text-[9px] p-0 h-auto">
+              <p>Fund the full project escrow with paper money, then release portions as milestones are approved.</p>
+              <Button onClick={() => showModal("Fund the full contract amount in project escrow after the demonstration STK request is accepted. These are paper funds, not cash. Review each milestone before approving its amount for release.", { title: "How milestones work" })} variant="ghost" size="sm" className="w-full justify-start text-indigo-600 font-black uppercase tracking-widest text-[9px] p-0 h-auto">
                 Learn about milestones <ExternalLink className="w-3 h-3 ml-2" />
               </Button>
             </CardContent>

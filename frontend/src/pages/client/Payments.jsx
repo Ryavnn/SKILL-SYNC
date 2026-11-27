@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react"
+import { escrowTotals } from "../../utils/escrowTotals"
+import { downloadCsv } from "../freelancer/report"
+import React, { useState, useEffect, useRef } from "react"
 import { motion } from "framer-motion"
 import { Wallet, CircleDollarSign, ArrowUpRight, Download, Loader2, X, CheckCircle2 } from "lucide-react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../../components/ui/card"
@@ -10,7 +12,7 @@ import { paymentApi, mpesaApi, clientApi } from "../../services/api"
 export default function ClientPayments() {
   const [transactions, setTransactions] = useState([])
   const [loading, setLoading] = useState(true)
-  const [stats, setStats] = useState({ spent: 0, escrow: 0, releasedMonth: 0 })
+  const [stats, setStats] = useState({ spent: 0, escrow: 0, releasedMonth: 0, mode: "paper" })
   
   // Escrow Modal State
   const [showFundModal, setShowFundModal] = useState(false)
@@ -18,7 +20,8 @@ export default function ClientPayments() {
   const [selectedContract, setSelectedContract] = useState("")
   const [phoneNumber, setPhoneNumber] = useState("")
   const [funding, setFunding] = useState(false)
-  const [paymentId, setPaymentId] = useState(null)
+  const pollRef = useRef(null)
+  const [paymentMode, setPaymentMode] = useState("paper")
   const [paymentStatus, setPaymentStatus] = useState(null) // 'pending' | 'processing' | 'completed' | 'failed'
   const [statusMessage, setStatusMessage] = useState("")
   const [notify, setNotify] = useState(null)
@@ -30,32 +33,14 @@ export default function ClientPayments() {
 
   const fetchPaymentData = () => {
     setLoading(true)
-    paymentApi.getPayments()
-      .then(res => {
+    Promise.all([paymentApi.getPayments(), clientApi.getContracts()])
+      .then(([res, contractsRes]) => {
         const txns = res.data || []
         setTransactions(txns)
         
-        let spent = 0, escrow = 0, releasedMonth = 0
-        const currentMonth = new Date().getMonth()
-        const currentYear = new Date().getFullYear()
-
-        txns.forEach(t => {
-          const amt = parseFloat(t.amount) || 0
-          if (t.status === 'completed') {
-            if (t.type === 'deposit') {
-              escrow += amt
-            } else if (t.type === 'release') {
-              escrow -= Math.min(escrow, amt)
-              spent += amt
-              
-              const dt = new Date(t.created_at)
-              if (dt.getMonth() === currentMonth && dt.getFullYear() === currentYear) {
-                releasedMonth += amt
-              }
-            }
-          }
-        })
-        setStats({ spent, escrow, releasedMonth })
+        const mode = contractsRes.data?.[0]?.paymentMode || (txns.some(t => t.payment_mode === "paper") ? "paper" : "live")
+        setPaymentMode(mode)
+        setStats(escrowTotals(txns, mode))
       })
       .catch(err => {
         console.error(err)
@@ -66,14 +51,17 @@ export default function ClientPayments() {
 
   useEffect(() => {
     fetchPaymentData()
+    return () => clearInterval(pollRef.current)
   }, [])
 
   const openFundModal = () => {
+    resetModal()
     clientApi.getContracts()
       .then(res => {
-        const active = (res.data || []).filter(c => c.status === 'active')
+        const active = (res.data || []).filter(c => c.status === 'active' && !c.escrowFunded && Number(c.fundingRequired ?? c.totalAmount) > 0)
         setActiveContracts(active)
         if (active.length > 0) setSelectedContract(active[0].id)
+        if (active[0]?.paymentMode) setPaymentMode(active[0].paymentMode)
         setShowFundModal(true)
       })
       .catch(err => {
@@ -99,11 +87,24 @@ export default function ClientPayments() {
       })
 
       const paymentId = response.data.payment_id
-      setPaymentId(paymentId)
       setStatusMessage(response.data.message || "Check your phone to complete payment")
 
-      // Poll for payment status
-      pollPaymentStatus(paymentId)
+      if (response.data.status === 'demo_funded' && response.data.escrow_funded) {
+        setActiveContracts(previous => previous.map(contract => contract.id === selectedContract ? {
+          ...contract,
+          escrowFunded: true,
+          fundingRequired: "0.00",
+          escrowBalance: response.data.escrow_balance,
+          paymentMode: "paper",
+        } : contract))
+        setPaymentMode('paper')
+        setPaymentStatus('demo_funded')
+        setStatusMessage(`STK demonstration request sent. Paper KSh ${Number(response.data.amount).toLocaleString()} credited to project escrow. This is demo money, not a cash payment.`)
+        setFunding(false)
+        fetchPaymentData()
+      } else {
+        pollPaymentStatus(paymentId)
+      }
 
     } catch (err) {
       setPaymentStatus('failed')
@@ -116,16 +117,17 @@ export default function ClientPayments() {
     const maxAttempts = 30 // Poll for 2 minutes (30 * 4 seconds)
     let attempts = 0
 
-    const poll = setInterval(async () => {
+    clearInterval(pollRef.current)
+    const poll = pollRef.current = setInterval(async () => {
       attempts++
 
       try {
         const response = await mpesaApi.getPaymentStatus(paymentId)
         const status = response.data.status
 
-        if (status === 'completed') {
-          setPaymentStatus('completed')
-          setStatusMessage("Payment successful! Escrow funded.")
+        if (status === 'completed' || status === 'demo_funded') {
+          setPaymentStatus(status)
+          setStatusMessage(status === "demo_funded" ? "Project escrow credited with paper funds. This is demo money, not a cash payment." : "Payment successful! Escrow funded.")
           setFunding(false)
           clearInterval(poll)
           
@@ -167,7 +169,7 @@ export default function ClientPayments() {
 
   const resetModal = () => {
     setPhoneNumber("")
-    setPaymentId(null)
+    clearInterval(pollRef.current)
     setPaymentStatus(null)
     setStatusMessage("")
     setFunding(false)
@@ -187,18 +189,20 @@ export default function ClientPayments() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight">Payments</h1>
-          <p className="text-[var(--muted-foreground)]">Fund escrow, release milestones, and view history.</p>
+          <p className="text-[var(--muted-foreground)]">Fund the full project escrow, then release funds as milestones are approved.</p>
         </div>
         <div className="flex gap-3">
-          <Button variant="outline" className="font-bold"><Download className="w-4 h-4 mr-2" /> Export</Button>
+          <Button disabled={loading} onClick={() => downloadCsv("payment-statement", [["Date", "Money mode", "Type", "Amount (KSh)", "Status"], ...transactions.map(t => [t.created_at, t.payment_mode || "live", t.type, t.amount, t.status])])} variant="outline" className="font-bold"><Download className="w-4 h-4 mr-2" /> Export</Button>
           <Button onClick={openFundModal} className="font-bold shadow-lg shadow-indigo-500/20"><Wallet className="w-4 h-4 mr-2" /> Fund Escrow</Button>
         </div>
       </div>
 
+      {transactions.some(t => (t.payment_mode || "live") !== stats.mode) && <p className="text-sm">Balances below show {stats.mode} funds only. Other money modes are listed separately in transaction history and exports.</p>}
+      <p className="text-sm text-[var(--muted-foreground)]">{stats.mode === 'paper' ? 'Paper money demonstration: these balances are simulated KSh, not cash. STK requests demonstrate the payment flow.' : 'Live payment balances.'}</p>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {[
-          { label: "Total Spent", value: `KSh ${stats.spent.toLocaleString()}`, icon: CircleDollarSign, color: "text-indigo-600", bg: "bg-indigo-50" },
-          { label: "In Escrow", value: `KSh ${stats.escrow.toLocaleString()}`, icon: Wallet, color: "text-orange-600", bg: "bg-orange-50" },
+          { label: stats.mode === "paper" ? "Paper Funds Released" : "Total Spent", value: `KSh ${stats.spent.toLocaleString()}`, icon: CircleDollarSign, color: "text-indigo-600", bg: "bg-indigo-50" },
+          { label: stats.mode === "paper" ? "Paper Funds In Escrow" : "In Escrow", value: `KSh ${stats.escrow.toLocaleString()}`, icon: Wallet, color: "text-orange-600", bg: "bg-orange-50" },
           { label: "Released This Month", value: `KSh ${stats.releasedMonth.toLocaleString()}`, icon: ArrowUpRight, color: "text-emerald-600", bg: "bg-emerald-50" },
         ].map((s, i) => (
           <motion.div key={s.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}>
@@ -239,7 +243,7 @@ export default function ClientPayments() {
                   <TableRow key={p.id}>
                     <TableCell className="pl-6 font-semibold">{p.project_title || "Unknown Project"}</TableCell>
                     <TableCell className="text-sm">{p.freelancer_name || "Unknown"}</TableCell>
-                    <TableCell><Badge variant="outline" className="text-[10px] font-bold uppercase">{p.type}</Badge></TableCell>
+                    <TableCell><Badge variant="outline" className="text-[10px] font-bold uppercase">{p.type} - {p.payment_mode === "paper" ? "paper" : "live"}</Badge></TableCell>
                     <TableCell><Badge variant={p.status === "completed" ? "success" : "secondary"} className="text-[10px] font-bold uppercase">{p.status}</Badge></TableCell>
                     <TableCell className="text-right font-bold">KSh {parseFloat(p.amount).toLocaleString()}</TableCell>
                     <TableCell className="text-right pr-6 text-sm text-[var(--muted-foreground)]">
@@ -266,7 +270,7 @@ export default function ClientPayments() {
                 <Wallet className="w-5 h-5 text-indigo-600" />
                 Fund Escrow
               </h2>
-              <button onClick={() => setShowFundModal(false)} className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors">
+              <button aria-label="Close funding" disabled={funding} onClick={() => { setShowFundModal(false); resetModal(); }} className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -285,17 +289,23 @@ export default function ClientPayments() {
                     <select 
                       className="w-full p-3 rounded-lg border border-[var(--border)] bg-[var(--card)] text-sm font-medium focus:ring-2 focus:ring-indigo-500 outline-none transition-shadow"
                       value={selectedContract}
-                      onChange={(e) => setSelectedContract(e.target.value)}
+                      onChange={(e) => { setSelectedContract(e.target.value); setPaymentMode(activeContracts.find(c => c.id === e.target.value)?.paymentMode || "paper") }}
                       disabled={funding}
                     >
                       {activeContracts.map(c => (
                         <option key={c.id} value={c.id}>
-                          {c.projectTitle || `Contract ${c.id.substring(0,8)}`}
+                          {c.projectTitle || `Contract ${c.id.substring(0,8)}`} - KSh {Number(c.fundingRequired ?? c.totalAmount).toLocaleString()}
                         </option>
                       ))}
                     </select>
                   </div>
 
+                  {activeContracts.filter(c => c.id === selectedContract).map(c => <div key={c.id} className="text-sm rounded-xl bg-[var(--muted)] p-4 space-y-1">
+                    <p>Full project amount: KSh {Number(c.totalAmount).toLocaleString()}</p>
+                    <p>Currently held: KSh {Number(c.escrowBalance || 0).toLocaleString()}</p>
+                    <p className="font-bold">Funding required: KSh {Number(c.fundingRequired ?? c.totalAmount).toLocaleString()}</p>
+                    <p>Fund the project once. Approved milestones release their individual amounts.</p>
+                  </div>)}
                   <div className="space-y-4">
                     <label className="text-sm font-bold tracking-wide uppercase text-[var(--muted-foreground)]">M-Pesa Phone Number</label>
                     <input
@@ -311,27 +321,27 @@ export default function ClientPayments() {
                   {/* Payment Status */}
                   {paymentStatus && (
                     <div className={`p-4 rounded-xl border flex items-start gap-3 ${
-                      paymentStatus === 'completed' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' :
+                      ['completed', 'demo_funded'].includes(paymentStatus) ? 'bg-emerald-50 border-emerald-200 text-emerald-800' :
                       paymentStatus === 'failed' ? 'bg-red-50 border-red-200 text-red-800' :
                       'bg-blue-50 border-blue-200 text-blue-800'
                     }`}>
-                      {paymentStatus === 'completed' && <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />}
+                      {['completed', 'demo_funded'].includes(paymentStatus) && <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5" />}
                       {paymentStatus === 'pending' && <Loader2 className="w-5 h-5 shrink-0 mt-0.5 animate-spin" />}
                       {paymentStatus === 'processing' && <Loader2 className="w-5 h-5 shrink-0 mt-0.5 animate-spin" />}
                       {paymentStatus === 'failed' && <X className="w-5 h-5 shrink-0 mt-0.5" />}
                       <div className="text-sm">
-                        <p className="font-bold capitalize">{paymentStatus}</p>
+                        <p className="font-bold capitalize">{paymentStatus.replaceAll("_", " ")}</p>
                         <p className="mt-1">{statusMessage}</p>
                       </div>
                     </div>
                   )}
 
-                  {!paymentStatus && (
+                  {(!paymentStatus || paymentStatus === 'failed') && (
                     <div className="bg-blue-50 text-blue-800 text-sm p-4 rounded-xl border border-blue-100 flex items-start gap-3">
                        <Wallet className="w-5 h-5 shrink-0 mt-0.5" />
                        <p>
-                         <strong>Secure Payment via M-Pesa.</strong><br/>
-                         You will receive an STK Push prompt on your phone to complete payment. Funds will be deposited into escrow once confirmed.
+                         <strong>{paymentMode === 'paper' ? 'Full project funding with paper money.' : 'Full project escrow funding.'}</strong><br/>
+                         {paymentMode === 'paper' ? 'Once the STK demonstration request is accepted, simulated funds are credited immediately. No PIN or completed payment is required for paper credit. Milestone approvals release portions of this balance.' : 'Complete the M-Pesa payment to fund project escrow. Milestone approvals release portions of this balance.'}
                        </p>
                     </div>
                   )}
@@ -341,16 +351,16 @@ export default function ClientPayments() {
 
             <div className="px-6 py-4 bg-[var(--muted)]/50 border-t border-[var(--border)] flex justify-end gap-3">
               <Button variant="ghost" className="font-bold" onClick={() => { setShowFundModal(false); resetModal(); }} disabled={funding && paymentStatus !== 'completed'}>
-                {paymentStatus === 'completed' ? 'Close' : 'Cancel'}
+                {['completed', 'demo_funded'].includes(paymentStatus) ? 'Close' : 'Cancel'}
               </Button>
-              {activeContracts.length > 0 && !paymentStatus && (
+              {activeContracts.length > 0 && (!paymentStatus || paymentStatus === 'failed') && (
                  <Button 
                    onClick={handleFundEscrow} 
                    disabled={funding || !selectedContract || !phoneNumber} 
                    className="font-bold shadow-lg shadow-indigo-500/20 bg-indigo-600 hover:bg-indigo-700"
                  >
                    {funding ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Wallet className="w-4 h-4 mr-2" />}
-                   {funding ? "Processing..." : "Pay with M-Pesa"}
+                   {funding ? "Processing..." : paymentMode === "paper" ? "Send STK & Fund Paper Escrow" : "Pay with M-Pesa"}
                  </Button>
               )}
             </div>
@@ -360,4 +370,3 @@ export default function ClientPayments() {
     </div>
   )
 }
-

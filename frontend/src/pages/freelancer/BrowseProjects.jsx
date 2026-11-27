@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react"
+import { useSearchParams } from "react-router-dom"
+import React, { useState, useEffect, useRef } from "react"
 import { useNavigate } from "react-router-dom"
 import { motion, AnimatePresence } from "framer-motion"
 import { 
@@ -19,33 +20,66 @@ import { Badge } from "../../components/ui/badge"
 import { clientApi } from "../../services/api"
 
 export default function BrowseProjects() {
+  const mounted = useRef(false)
+  const inFlight = useRef(false)
+  const requestVersion = useRef(0)
   const [projects, setProjects] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [searchTerm, setSearchTerm] = useState("")
+  const [searchParams] = useSearchParams()
+  const [searchTerm, setSearchTerm] = useState(searchParams.get("q") || "")
+  useEffect(() => { setSearchTerm(searchParams.get("q") || "") }, [searchParams])
   const navigate = useNavigate()
+  const [showFilters, setShowFilters] = useState(false)
+  const [status, setStatus] = useState("")
+  const [skill, setSkill] = useState("")
+  const [minimumBudget, setMinimumBudget] = useState("")
 
   useEffect(() => {
+    mounted.current = true
     fetchProjects()
+    const refresh = () => { if (!document.hidden) fetchProjects(false) }
+    window.addEventListener("focus", refresh)
+    const interval = setInterval(refresh, 15000)
+    return () => {
+      mounted.current = false
+      requestVersion.current += 1
+      inFlight.current = false
+      window.removeEventListener("focus", refresh)
+      clearInterval(interval)
+    }
   }, [])
 
-  const fetchProjects = async () => {
+  const fetchProjects = async (showLoading = true) => {
+    if (inFlight.current) return
+    inFlight.current = true
+    const version = ++requestVersion.current
+    if (showLoading) setLoading(true)
     try {
-      setLoading(true)
-      const data = await clientApi.getProjects()
-      // The API returns { data: [...], status: 200 }
-      setProjects(data.data || [])
+      const data = await clientApi.getProjects({ marketplace: true })
+      if (mounted.current && version === requestVersion.current) {
+        setError(null)
+        setProjects(data.data || [])
+      }
     } catch (err) {
-      setError(err.message)
+      if (mounted.current && version === requestVersion.current) {
+        setError(err.message)
+        setProjects([])
+      }
     } finally {
-      setLoading(false)
+      if (mounted.current && version === requestVersion.current) {
+        inFlight.current = false
+        setLoading(false)
+      }
     }
   }
 
-  const filteredProjects = projects.filter(p => 
-    p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.description.toLowerCase().includes(searchTerm.toLowerCase())
-  )
+  const skillOptions = [...new Set(projects.flatMap(p => p.requiredSkills || p.required_skills || []))].sort()
+  const filteredProjects = projects.filter(p => {
+    const skills = p.requiredSkills || p.required_skills || []
+    const text = [p.title, p.description, ...skills].join(" ").toLowerCase()
+    return text.includes(searchTerm.toLowerCase()) && (!status || p.status === status) && (!skill || skills.includes(skill)) && (!minimumBudget || Number(p.budgetMax || 0) >= Number(minimumBudget))
+  })
 
   return (
     <div className="space-y-8 animate-in max-w-6xl mx-auto pb-12">
@@ -74,11 +108,18 @@ export default function BrowseProjects() {
               onChange={(e) => setSearchTerm(e.target.value)}
             />
           </div>
-          <Button variant="outline" className="h-12 gap-2 border-[var(--border)] hover:bg-[var(--muted)] font-bold px-6 shadow-sm">
+          <Button onClick={() => setShowFilters(previous => !previous)} aria-expanded={showFilters} aria-controls="project-filters" variant="outline" className="h-12 gap-2 border-[var(--border)] hover:bg-[var(--muted)] font-bold px-6 shadow-sm">
             <Filter className="w-4 h-4" /> Filters
           </Button>
         </div>
       </div>
+
+      {showFilters && <div id="project-filters" className="flex flex-wrap items-end gap-4 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4">
+        <label className="text-sm font-semibold">Status<select className="block rounded border p-2 bg-[var(--card)]" value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{[...new Set(projects.map(p => p.status))].map(value => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}</select></label>
+        <label className="text-sm font-semibold">Skill<select className="block rounded border p-2 bg-[var(--card)]" value={skill} onChange={event => setSkill(event.target.value)}><option value="">Any skill</option>{skillOptions.map(value => <option key={value}>{value}</option>)}</select></label>
+        <label className="text-sm font-semibold">Minimum budget (KSh)<Input type="number" min="0" value={minimumBudget} onChange={event => setMinimumBudget(event.target.value)} /></label>
+        <Button variant="outline" onClick={() => { setStatus(""); setSkill(""); setMinimumBudget("") }}>Clear filters</Button>
+      </div>}
 
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -94,7 +135,7 @@ export default function BrowseProjects() {
             </div>
             <h3 className="text-lg font-bold text-red-900">Oops! Something went wrong</h3>
             <p className="text-red-700 max-w-sm mt-1">{error}</p>
-            <Button variant="outline" className="mt-6 border-red-200" onClick={fetchProjects}>Try Again</Button>
+            <Button variant="outline" className="mt-6 border-red-200" onClick={() => fetchProjects()}>Try Again</Button>
           </CardContent>
         </Card>
       ) : filteredProjects.length === 0 ? (

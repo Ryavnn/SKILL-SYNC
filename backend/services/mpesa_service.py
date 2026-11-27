@@ -62,7 +62,7 @@ class MpesaService:
                 'Authorization': f'Basic {encoded_credentials}'
             }
             
-            response = requests.get(self.auth_url, headers=headers)
+            response = requests.get(self.auth_url, headers=headers, timeout=15)
             response.raise_for_status()
             
             return response.json().get('access_token')

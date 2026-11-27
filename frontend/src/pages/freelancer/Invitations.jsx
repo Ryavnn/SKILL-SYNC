@@ -1,3 +1,4 @@
+import { useModal } from "../../hooks/useModal"
 import React, { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Mail, CheckCircle, XCircle, Clock, Briefcase, DollarSign, Calendar, Loader2 } from "lucide-react"
@@ -7,6 +8,7 @@ import { Badge } from "../../components/ui/badge"
 import { invitationApi } from "../../services/api"
 
 export default function Invitations() {
+  const showModal = useModal()
   const [invitations, setInvitations] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -33,25 +35,25 @@ export default function Invitations() {
     setProcessingId(invitationId)
     try {
       await invitationApi.acceptInvitation(invitationId)
-      alert("Invitation accepted! You've been assigned to the project.")
+      await showModal("Invitation accepted! You've been assigned to the project.")
       fetchInvitations() // Refresh the list
     } catch (err) {
-      alert(err.message || "Failed to accept invitation")
+      await showModal(err.message || "Failed to accept invitation")
     } finally {
       setProcessingId(null)
     }
   }
 
   const handleDecline = async (invitationId) => {
-    if (!confirm("Are you sure you want to decline this invitation?")) return
+    if (!await showModal("Are you sure you want to decline this invitation?", { confirm: true })) return
     
     setProcessingId(invitationId)
     try {
       await invitationApi.declineInvitation(invitationId)
-      alert("Invitation declined")
+      await showModal("Invitation declined")
       fetchInvitations() // Refresh the list
     } catch (err) {
-      alert(err.message || "Failed to decline invitation")
+      await showModal(err.message || "Failed to decline invitation")
     } finally {
       setProcessingId(null)
     }
@@ -151,7 +153,7 @@ export default function Invitations() {
                       <div className="flex flex-wrap items-center gap-4 text-xs font-bold text-[var(--muted-foreground)]">
                         <span className="flex items-center gap-1">
                           <DollarSign className="w-4 h-4" />
-                          KSh {invitation.project.budget?.toLocaleString() || 'N/A'}
+                          KSh {invitation.project.budget_min?.toLocaleString() ?? 'N/A'} – {invitation.project.budget_max?.toLocaleString() ?? 'N/A'}
                         </span>
                         <span className="flex items-center gap-1">
                           <Briefcase className="w-4 h-4" />

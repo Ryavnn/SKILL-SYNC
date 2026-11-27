@@ -68,7 +68,8 @@ class InvitationController:
                     "id": inv.project.id,
                     "title": inv.project.title,
                     "description": inv.project.description,
-                    "budget": float(inv.project.budget) if inv.project.budget else 0,
+                    "budget_min": inv.project.budget_min,
+                    "budget_max": inv.project.budget_max,
                     "status": inv.project.status
                 },
                 "client": {

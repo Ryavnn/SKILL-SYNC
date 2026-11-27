@@ -287,7 +287,7 @@ export default function CreateProfile() {
           </Card>
 
           <div className="flex justify-end gap-3 pt-4">
-            <Button type="button" variant="outline" className="font-bold">Cancel</Button>
+            <Button type="button" onClick={() => navigate("/freelancer/dashboard")} variant="outline" className="font-bold">Cancel</Button>
             <Button type="submit" className="font-bold h-11 px-8 shadow-lg shadow-indigo-500/20" disabled={saving}>
               {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
               Save Profile

@@ -31,18 +31,10 @@ export default function FreelancerMessages() {
       const data = res.data || []
       setConversations(data)
       
-      // If we have a target thread from navigation state, select it
-      if (targetThreadId && !activeConvo) {
-        const target = data.find(c => c.id === targetThreadId)
-        if (target) {
-          setActiveConvo(target)
-          return
-        }
-      }
-
-      if (data.length > 0 && !activeConvo) {
-        setActiveConvo(data[0])
-      }
+      setActiveConvo(previous => {
+        if (previous && data.some(c => c.id === previous.id)) return previous
+        return data.find(c => c.id === targetThreadId) || data[0] || null
+      })
     } catch (err) {
       console.error("Failed to fetch conversations", err)
     } finally {
@@ -243,9 +235,7 @@ export default function FreelancerMessages() {
                 </div>
                 
                 <div className="p-4 border-t border-[var(--border)] flex items-center gap-3 bg-[var(--card)] shrink-0">
-                  <Button variant="ghost" size="icon" className="shrink-0 text-[var(--muted-foreground)] hover:text-foreground">
-                    <Paperclip className="w-4 h-4" />
-                  </Button>
+
                   <Input
                     value={newMsg}
                     onChange={e => setNewMsg(e.target.value)}

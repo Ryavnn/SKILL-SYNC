@@ -130,6 +130,7 @@ export const messagingApi = {
 
 // ─── Admin ──────────────────────────────────────────────
 export const adminApi = {
+  getDisputes: () => request("/admin/disputes"),
   getUsers:        ()        => request('/admin/users'),
   suspendUser:     (id, payload) => request(`/admin/users/${id}/status`, { method: 'PATCH', body: JSON.stringify(payload) }),
   getCredentials:  ()        => request('/admin/freelancers/pending'),

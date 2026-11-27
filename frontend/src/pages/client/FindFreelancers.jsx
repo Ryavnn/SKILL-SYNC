@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom"
 import React, { useState, useEffect, useCallback } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Search, Filter, Star, CheckCircle2, SlidersHorizontal, UserPlus, MapPin, DollarSign, Clock, Loader2 } from "lucide-react"
@@ -17,7 +18,9 @@ export default function FindFreelancers() {
   const navigate = useNavigate()
   const [freelancers, setFreelancers] = useState([])
   const [loading, setLoading] = useState(true)
-  const [searchTerm, setSearchTerm] = useState("")
+  const [searchParams] = useSearchParams()
+  const [searchTerm, setSearchTerm] = useState(searchParams.get("q") || "")
+  useEffect(() => { setSearchTerm(searchParams.get("q") || "") }, [searchParams])
   const [selectedSkills, setSelectedSkills] = useState([])
   const [minExperience, setMinExperience] = useState(0)
   const [verifiedOnly, setVerifiedOnly] = useState(false)

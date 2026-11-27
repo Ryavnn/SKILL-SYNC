@@ -1,3 +1,5 @@
+import { useNavigate } from "react-router-dom"
+import { useModal } from "../../hooks/useModal"
 import React, { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Briefcase, Users, Plus, FileText, Target, Wallet, Send, Filter, ChevronRight, Loader2 } from "lucide-react"
@@ -6,9 +8,15 @@ import { Button } from "../../components/ui/button"
 import { Badge } from "../../components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table"
 import { Avatar, AvatarFallback, AvatarImage } from "../../components/ui/avatar"
-import { clientApi } from "../../services/api"
+import { clientApi, messagingApi } from "../../services/api"
 
 export default function ClientDashboard() {
+  const navigate = useNavigate()
+  const showModal = useModal()
+  const [message, setMessage] = useState("")
+  const [sending, setSending] = useState(false)
+  const [sentTo, setSentTo] = useState([])
+  const [error, setError] = useState("")
   const [contracts, setContracts] = useState([])
   const [loading, setLoading] = useState(true)
   const [projects, setProjects] = useState([])
@@ -20,26 +28,50 @@ export default function ClientDashboard() {
     ]).then(([projectsRes, contractsRes]) => {
       setProjects(projectsRes.data || [])
       setContracts(contractsRes.data || [])
-    }).catch(err => console.error("Error fetching client dashboard data:", err))
+    }).catch(err => setError(err.message || "Could not load dashboard."))
       .finally(() => setLoading(false))
   }, [])
 
   const stats = [
     { label: "Active Jobs", value: projects.filter(p => p.status === 'open' || p.status === 'in_progress').length.toString(), icon: Briefcase, color: "text-indigo-600", bg: "bg-indigo-50" },
-    { label: "Applicants", value: projects.reduce((acc, p) => acc + (p.proposals_count || 0), 0).toString(), icon: Users, color: "text-emerald-600", bg: "bg-emerald-50" },
+    { label: "Applicants", value: projects.reduce((acc, p) => acc + (p.proposalsCount || 0), 0).toString(), icon: Users, color: "text-emerald-600", bg: "bg-emerald-50" },
     { label: "Active Contracts", value: contracts.filter(c => c.status === 'active').length.toString(), icon: Target, color: "text-blue-600", bg: "bg-blue-50" },
-    { label: "Spend Total", value: `KSh ${contracts.reduce((acc, c) => acc + parseFloat(c.total_amount || 0), 0).toLocaleString()}`, icon: Wallet, color: "text-orange-600", bg: "bg-orange-50" },
+    { label: "Contract Value", value: `KSh ${contracts.reduce((acc, c) => acc + parseFloat(c.totalAmount || c.total_amount || 0), 0).toLocaleString()}`, icon: Wallet, color: "text-orange-600", bg: "bg-orange-50" },
   ]
 
-  const activeTalents = contracts
+  const activeTalents = [...new Map(contracts
     .filter(c => c.status === 'active')
     .map(c => ({
-      name: c.freelancer_name,
+      id: c.freelancerId || c.freelancer_id,
+      name: c.freelancerName || c.freelancer_name,
       role: c.freelancer_title || "Freelancer",
-      avatar: (c.freelancer_name || "??").substring(0, 2).toUpperCase(),
-      rating: "5.0", // Placeholder for rating as we don't have reviews yet
+      avatar: (c.freelancerName || c.freelancer_name || "??").substring(0, 2).toUpperCase(),
       status: "Active"
-    }))
+    })).map(person => [person.id, person])).values()]
+
+  const sendBroadcast = async () => {
+    if (!message.trim() || sending) return
+    const recipients = [...new Set(activeTalents.map(p => p.id).filter(Boolean))].filter(id => !sentTo.includes(id))
+    if (!recipients.length) return
+    setSending(true)
+    const successful = []
+    const failed = []
+    for (const participant_id of recipients) {
+      try {
+        const thread = await messagingApi.getOrCreateThread({ participant_id })
+        await messagingApi.sendMessage({ thread_id: thread.data.id, content: message.trim() })
+        successful.push(participant_id)
+      } catch { failed.push(participant_id) }
+    }
+    if (failed.length) {
+      setSentTo(previous => [...previous, ...successful])
+      await showModal(`${successful.length} messages sent; ${failed.length} could not be sent. Retry will send only to remaining recipients.`)
+    } else {
+      setMessage(""); setSentTo([])
+      await showModal("Message sent to all active freelancers.")
+    }
+    setSending(false)
+  }
 
   return (
     <div className="space-y-8 animate-in">
@@ -49,17 +81,18 @@ export default function ClientDashboard() {
           <p className="text-[var(--muted-foreground)]">Manage your open positions and collaborate with talent.</p>
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="outline" className="font-semibold">
+          <Button onClick={() => navigate("/client/projects")} variant="outline" className="font-semibold">
              <Filter className="w-4 h-4 mr-2" />
-             Filter
+             View Projects
           </Button>
-          <Button className="font-bold bg-[var(--foreground)] text-[var(--background)] hover:bg-[var(--foreground)]/90 shadow-xl">
+          <Button onClick={() => navigate("/client/post-project")} className="font-bold bg-[var(--foreground)] text-[var(--background)] hover:bg-[var(--foreground)]/90 shadow-xl">
             <Plus className="w-4 h-4 mr-2" />
             Post a New Job
           </Button>
         </div>
       </div>
 
+      {error && <p role="alert" className="text-red-600">{error}</p>}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {stats.map((stat, i) => (
           <motion.div
@@ -74,7 +107,7 @@ export default function ClientDashboard() {
                   <div className={`p-2.5 rounded-xl ${stat.bg} ${stat.color}`}>
                     <stat.icon className="w-5 h-5" />
                   </div>
-                  <Badge variant="outline" className="text-[10px] font-bold">YTD View</Badge>
+
                 </div>
                 <div>
                   <h3 className="text-2xl font-black tracking-tight">{stat.value}</h3>
@@ -100,7 +133,7 @@ export default function ClientDashboard() {
                     </div>
                   ) : (
                     activeTalents.map(person => (
-                      <div key={person.name} className="flex items-center justify-between p-4 hover:bg-[var(--muted)]/50 rounded-xl transition-colors cursor-pointer group">
+                      <div key={person.id} className="flex items-center justify-between p-4 hover:bg-[var(--muted)]/50 rounded-xl transition-colors cursor-pointer group">
                          <div className="flex items-center gap-4">
                             <Avatar className="h-12 w-12 border-2 border-indigo-100">
                                <AvatarFallback>{person.avatar}</AvatarFallback>
@@ -112,10 +145,9 @@ export default function ClientDashboard() {
                          </div>
                          <div className="flex items-center gap-6">
                             <div className="text-right hidden sm:block">
-                               <span className="block text-xs font-bold text-amber-500">★ {person.rating}</span>
                                <span className="block text-[10px] font-bold text-[var(--muted-foreground)] uppercase tracking-wider">{person.status}</span>
                             </div>
-                            <Button variant="ghost" size="icon" className="group-hover:translate-x-1 transition-transform">
+                            <Button aria-label={`View ${person.name} profile`} onClick={() => navigate(`/client/freelancer/${person.id}`)} variant="ghost" size="icon" className="group-hover:translate-x-1 transition-transform">
                                <ChevronRight className="w-5 h-5" />
                             </Button>
                          </div>
@@ -124,7 +156,7 @@ export default function ClientDashboard() {
                   )}
                </div>
               <div className="p-4 border-t border-[var(--border)] text-center">
-                 <Button variant="link" className="text-xs font-bold text-[var(--primary)]">Hiring history & Analytics</Button>
+                 <Button onClick={() => navigate("/client/contracts")} variant="link" className="text-xs font-bold text-[var(--primary)]">Hiring History</Button>
               </div>
            </CardContent>
         </Card>
@@ -138,12 +170,13 @@ export default function ClientDashboard() {
               <CardDescription className="text-indigo-100">Blast an update to all active freelancers.</CardDescription>
            </CardHeader>
            <CardContent className="space-y-4 relative z-10">
-              <textarea 
+              <textarea value={message} disabled={sending || sentTo.length > 0} onChange={event => setMessage(event.target.value)} aria-label="Message to active freelancers"
                 className="w-full h-32 bg-white/10 border border-white/20 rounded-xl p-4 text-sm placeholder:text-indigo-200 focus:outline-none focus:ring-2 focus:ring-white/50 transition-all"
                 placeholder="Type your message here..."
               />
-              <Button className="w-full bg-white text-indigo-600 hover:bg-white/90 font-bold h-11">
-                 Send Broadcast
+              {sentTo.length > 0 && !sending && <Button variant="outline" onClick={() => { setMessage(""); setSentTo([]) }}>Cancel remaining messages</Button>}
+              <Button onClick={sendBroadcast} disabled={loading || Boolean(error) || sending || !message.trim() || !activeTalents.some(p => p.id)} className="w-full bg-white text-indigo-600 hover:bg-white/90 font-bold h-11">
+                 {sending ? "Sending..." : sentTo.length ? "Retry Remaining" : "Send Broadcast"}
                  <Send className="w-4 h-4 ml-2" />
               </Button>
            </CardContent>

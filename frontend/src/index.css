@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
 
@@ -107,3 +108,63 @@ body {
   box-shadow: var(--shadow-md);
   transform: translateY(-1px);
 }
+
+/* Account preference covers native animations alongside Framer MotionConfig. */
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Explicit account theme: light is the default, independent of OS appearance. */
+:root, :root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --primary: #818CF8;
+  --primary-foreground: #0B1120;
+  --secondary: #252B50;
+  --secondary-foreground: #C7D2FE;
+  --background: #0B1120;
+  --foreground: #E2E8F0;
+  --card: #111C30;
+  --card-foreground: #E2E8F0;
+  --popover: #152238;
+  --popover-foreground: #E2E8F0;
+  --muted: #1E2C43;
+  --muted-foreground: #A4B3CB;
+  --border: #32425C;
+  --input: #40516C;
+  --ring: #A5B4FC;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 4px 8px rgb(0 0 0 / 0.35);
+}
+html[data-theme="dark"] .glass { background: rgb(17 28 48 / 0.8); border-color: var(--border); }
+/* Existing neutral utility surfaces follow the theme as well as token-based cards. */
+html[data-theme="dark"] :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-gray-50, .bg-gray-100) { background-color: var(--card); }
+html[data-theme="dark"] :is(.text-slate-900, .text-slate-800, .text-gray-900, .text-gray-800, .text-black) { color: var(--foreground); }
+html[data-theme="dark"] :is(.text-slate-500, .text-slate-600, .text-slate-700, .text-gray-500, .text-gray-600) { color: var(--muted-foreground); }
+html[data-theme="dark"] :is(.border-slate-100, .border-slate-200, .border-gray-200) { border-color: var(--border); }
+html[data-theme="dark"] :is(.bg-indigo-50, .bg-indigo-100) { background-color: rgb(99 102 241 / 0.15); }
+html[data-theme="dark"] :is(.text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900) { color: #A5B4FC; }
+html[data-theme="dark"] :is(.bg-emerald-50, .bg-emerald-100) { background-color: rgb(16 185 129 / 0.15); }
+html[data-theme="dark"] :is(.text-emerald-600, .text-emerald-700, .text-emerald-800, .text-emerald-900) { color: #6EE7B7; }
+html[data-theme="dark"] :is(.bg-blue-50, .bg-blue-100) { background-color: rgb(59 130 246 / 0.15); }
+html[data-theme="dark"] :is(.text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900) { color: #93C5FD; }
+html[data-theme="dark"] :is(.bg-red-50, .bg-red-100) { background-color: rgb(239 68 68 / 0.15); }
+html[data-theme="dark"] :is(.text-red-600, .text-red-700, .text-red-800, .text-red-900) { color: #FCA5A5; }
+html[data-theme="dark"] :is(.bg-amber-50, .bg-amber-100) { background-color: rgb(245 158 11 / 0.15); }
+html[data-theme="dark"] :is(.text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900) { color: #FCD34D; }
+html[data-theme="dark"] :is(.bg-orange-50, .bg-orange-100) { background-color: rgb(249 115 22 / 0.15); }
+html[data-theme="dark"] :is(.text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900) { color: #FDBA74; }
+html[data-theme="dark"] :is(.bg-yellow-50, .bg-yellow-100) { background-color: rgb(234 179 8 / 0.15); }
+html[data-theme="dark"] :is(.text-yellow-600, .text-yellow-700, .text-yellow-800, .text-yellow-900) { color: #FDE047; }
+
+html[data-theme="dark"] :is([class~="bg-white/80"], [class~="bg-white/90"], [class~="bg-white/95"], [class~="bg-slate-50/50"], [class~="bg-slate-100/50"]) { background-color: var(--card); }
+html[data-theme="dark"] :is([class~="bg-indigo-50/30"], [class~="bg-indigo-50/50"], [class~="bg-indigo-100/50"]) { background-color: rgb(99 102 241 / 0.15); }
+html[data-theme="dark"] :is([class~="bg-emerald-50/30"], [class~="bg-emerald-50/50"], [class~="bg-emerald-100/50"]) { background-color: rgb(16 185 129 / 0.15); }
+html[data-theme="dark"] :is([class~="bg-blue-50/30"], [class~="bg-blue-50/50"], [class~="bg-blue-100/50"]) { background-color: rgb(59 130 246 / 0.15); }
+html[data-theme="dark"] :is([class~="bg-red-50/30"], [class~="bg-red-50/50"], [class~="bg-red-100/50"]) { background-color: rgb(239 68 68 / 0.15); }
+html[data-theme="dark"] :is([class~="bg-amber-50/30"], [class~="bg-amber-50/50"], [class~="bg-amber-100/50"]) { background-color: rgb(245 158 11 / 0.15); }
+html[data-theme="dark"] :is([class~="bg-orange-50/30"], [class~="bg-orange-50/50"], [class~="bg-orange-100/50"]) { background-color: rgb(249 115 22 / 0.15); }
+html[data-theme="dark"] :is([class~="bg-yellow-50/30"], [class~="bg-yellow-50/50"], [class~="bg-yellow-100/50"]) { background-color: rgb(234 179 8 / 0.15); }

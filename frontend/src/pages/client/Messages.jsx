@@ -243,9 +243,7 @@ export default function ClientMessages() {
                 </div>
                 
                 <div className="p-4 border-t border-[var(--border)] flex items-center gap-3 bg-[var(--card)] shrink-0">
-                  <Button variant="ghost" size="icon" className="shrink-0 text-[var(--muted-foreground)] hover:text-foreground">
-                    <Paperclip className="w-4 h-4" />
-                  </Button>
+
                   <Input
                     value={newMsg}
                     onChange={e => setNewMsg(e.target.value)}

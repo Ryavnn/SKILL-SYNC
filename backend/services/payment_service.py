@@ -12,7 +12,7 @@ from app import db
 from models.contract import Contract, EscrowTransaction, Milestone
 from repositories.contract_repository import ContractRepository
 from services.escrow_service import EscrowService
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from decimal import Decimal
 
 
@@ -29,8 +29,7 @@ class PaymentService:
 
     def get_payment_history(self, user_id):
         """
-        Return all escrow transactions across contracts
-        where the user is either the client or freelancer.
+        Clients see their funding ledger; freelancers see only their payouts.
         """
         contracts = Contract.query.filter(
             or_(
@@ -44,8 +43,14 @@ class PaymentService:
 
         contract_ids = [c.id for c in contracts]
 
-        transactions = EscrowTransaction.query.filter(
-            EscrowTransaction.contract_id.in_(contract_ids)
+        transactions = EscrowTransaction.query.join(
+            Contract, EscrowTransaction.contract_id == Contract.id
+        ).filter(
+            EscrowTransaction.contract_id.in_(contract_ids),
+            or_(
+                Contract.client_id == user_id,
+                and_(Contract.freelancer_id == user_id, EscrowTransaction.type == 'release')
+            )
         ).order_by(EscrowTransaction.created_at.desc()).all()
 
         result = []
@@ -53,6 +58,8 @@ class PaymentService:
             contract = next((c for c in contracts if c.id == txn.contract_id), None)
             result.append({
                 "id":             str(txn.id),
+                "is_demo": txn.is_demo,
+                "payment_mode": "paper" if txn.is_demo else "live",
                 "contract_id":    str(txn.contract_id),
                 "milestone_id":   str(txn.milestone_id) if txn.milestone_id else None,
                 "amount":         str(txn.amount),
@@ -83,59 +90,21 @@ class PaymentService:
     # ------------------------------------------------------------------
 
     def get_freelancer_earnings(self, user_id):
-        """
-        Calculate total and per-contract earnings for a freelancer
-        by summing all 'release' transactions across their contracts.
-        """
+        from flask import current_app
         contracts = Contract.query.filter_by(freelancer_id=user_id).all()
-
-        if not contracts:
-            return {
-                "data": {
-                    "total_earned": "0.00",
-                    "pending": "0.00",
-                    "contracts": []
-                },
-                "status": 200
-            }
-
-        contract_ids = [c.id for c in contracts]
-
-        # Released payments
-        released_txns = EscrowTransaction.query.filter(
-            EscrowTransaction.contract_id.in_(contract_ids),
-            EscrowTransaction.type == 'release',
-            EscrowTransaction.status == 'completed'
-        ).all()
-
-        total_earned = sum(float(t.amount) for t in released_txns)
-
-        # Pending: funded milestones not yet released
-        funded_milestones = Milestone.query.filter(
-            Milestone.contract_id.in_(contract_ids),
-            Milestone.status.in_(['funded', 'submitted'])
-        ).all()
-
-        pending = sum(float(m.amount) for m in funded_milestones)
-
-        # Per-contract breakdown
+        totals = {'paper_earned': Decimal('0'), 'live_earned': Decimal('0'), 'paper_pending': Decimal('0'), 'live_pending': Decimal('0')}
         contract_data = []
+        modes = set()
         for contract in contracts:
-            contract_released = sum(
-                float(t.amount) for t in released_txns if t.contract_id == contract.id
-            )
-            contract_data.append({
-                "contract_id":  str(contract.id),
-                "project_title": contract.project.title if contract.project else None,
-                "status":        contract.status,
-                "earned":        str(round(contract_released, 2)),
-            })
-
-        return {
-            "data": {
-                "total_earned": str(round(total_earned, 2)),
-                "pending":      str(round(pending, 2)),
-                "contracts":    contract_data
-            },
-            "status": 200
-        }
+            state = self.escrow.funding_state(contract)
+            for mode in ('paper', 'live'):
+                totals[mode + '_pending'] += max(Decimal('0'), Decimal(state[mode + '_balance']))
+            transactions = self.repo.get_escrow_transactions(contract.id)
+            released = [t for t in transactions if t.type == 'release' and t.status == 'completed']
+            for t in transactions:
+                if t.status == 'completed': modes.add('paper' if t.is_demo else 'live')
+            for t in released:
+                totals[('paper' if t.is_demo else 'live') + '_earned'] += t.amount
+            contract_data.append({'contract_id': str(contract.id), 'project_title': contract.project.title if contract.project else None, 'status': contract.status, 'earned': str(sum((t.amount for t in released), Decimal('0'))), 'payment_mode': state['payment_mode']})
+        mode = next(iter(modes)) if len(modes) == 1 else ('mixed' if modes else current_app.config.get('ESCROW_MODE', 'live'))
+        return {'data': {**{key: str(value) for key, value in totals.items()}, 'total_earned': str(totals['paper_earned'] + totals['live_earned']), 'pending': str(totals['paper_pending'] + totals['live_pending']), 'payment_mode': mode, 'contracts': contract_data}, 'status': 200}

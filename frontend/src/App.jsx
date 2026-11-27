@@ -1,3 +1,8 @@
+import { useEffect } from "react"
+import { MotionConfig } from "framer-motion"
+import { useAuth } from "./hooks/useAuth"
+import { usePreferences } from "./hooks/usePreferences"
+import SettingsPage from "./pages/Settings"
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 
 // Public pages
@@ -13,7 +18,6 @@ import FreelancerProfileView from './pages/freelancer/ProfileView'
 import FreelancerProjects from './pages/freelancer/Projects'
 import FreelancerBrowseProjects from './pages/freelancer/BrowseProjects'
 import FreelancerProjectView from './pages/freelancer/ProjectView'
-import FreelancerReferrals from './pages/freelancer/Referrals'
 import FreelancerEarnings from './pages/freelancer/Earnings'
 import FreelancerMessages from './pages/freelancer/Messages'
 import FreelancerInvitations from './pages/freelancer/Invitations'
@@ -45,7 +49,18 @@ import PublicLayout from './layouts/PublicLayout'
 import ProtectedRoute from './components/auth/ProtectedRoute'
 
 function App() {
+  const { user } = useAuth()
+  const { preferences } = usePreferences(user?.id)
+  useEffect(() => {
+    document.documentElement.classList.toggle("reduce-motion", preferences.reduceMotion)
+    return () => document.documentElement.classList.remove("reduce-motion")
+  }, [preferences.reduceMotion])
+  useEffect(() => {
+    document.documentElement.dataset.theme = preferences.theme
+    return () => { document.documentElement.dataset.theme = "light" }
+  }, [preferences.theme])
   return (
+    <MotionConfig reducedMotion={preferences.reduceMotion ? "always" : "user"}>
     <BrowserRouter>
       <div className="bg-mesh" />
       <Routes>
@@ -63,6 +78,7 @@ function App() {
           element={<DashboardLayout role="freelancer" />}
         >
           <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="dashboard" element={<FreelancerDashboard />} />
           <Route path="profile" element={<FreelancerProfile />} />
           <Route path="create-profile" element={<FreelancerCreateProfile />} />
@@ -72,7 +88,7 @@ function App() {
           <Route path="marketplace-projects/:id" element={<FreelancerProjectView />} />
           <Route path="browse-projects" element={<FreelancerBrowseProjects />} />
           <Route path="invitations" element={<FreelancerInvitations />} />
-          <Route path="referrals" element={<FreelancerReferrals />} />
+          <Route path="referrals" element={<Navigate to="/freelancer/invitations" replace />} />
           <Route path="earnings" element={<FreelancerEarnings />} />
           <Route path="messages" element={<FreelancerMessages />} />
         </Route>
@@ -83,6 +99,7 @@ function App() {
           element={<DashboardLayout role="client" />}
         >
           <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="dashboard" element={<ClientDashboard />} />
           <Route path="projects" element={<ClientMyProjects />} />
           <Route path="projects/:id" element={<ClientProjectView />} />
@@ -102,6 +119,7 @@ function App() {
           element={<DashboardLayout role="admin" />}
         >
           <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="settings" element={<SettingsPage />} />
           <Route path="dashboard" element={<AdminDashboard />} />
           <Route path="users" element={<AdminUsers />} />
           <Route path="verification" element={<AdminVerification />} />
@@ -113,6 +131,7 @@ function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
+    </MotionConfig>
   )
 }
 

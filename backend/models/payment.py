@@ -1,10 +1,4 @@
-"""
-Payment Model — Tracks M-Pesa transaction lifecycle.
-
-Separate from EscrowTransaction:
-  - Payment: Real-world M-Pesa payment status (pending → completed/failed)
-  - EscrowTransaction: Ledger entry created AFTER payment succeeds
-"""
+"""STK request lifecycle. is_demo preserves paper provenance; demo_funded never means settled cash."""
 
 import uuid
 from datetime import datetime
@@ -30,6 +24,8 @@ class Payment(db.Model):
     merchant_request_id = db.Column(db.String(255), nullable=True)
     mpesa_receipt_number = db.Column(db.String(255), nullable=True, unique=True)
     
+    is_demo = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+
     # Payment status
     status = db.Column(db.String(20), default='pending', nullable=False)
     # pending: STK Push sent, waiting for user to enter PIN

@@ -7,6 +7,7 @@ import { Badge } from "../../components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table"
 import { Avatar, AvatarFallback } from "../../components/ui/avatar"
 import { contractApi } from "../../services/api"
+import { milestoneProgress } from "../../utils/projectProgress"
 
 export default function ClientContracts() {
   const [contracts, setContracts] = useState([])
@@ -120,9 +121,7 @@ export default function ClientContracts() {
               </TableHeader>
               <TableBody>
                 {contracts.map(c => {
-                  const totalMilestones = c.milestones?.length || 0
-                  const completedMilestones = c.milestones?.filter(m => m.status === 'completed' || m.status === 'approved').length || 0
-                  const progressPct = totalMilestones === 0 ? 0 : (completedMilestones / totalMilestones) * 100
+                  const { total: totalMilestones, done: completedMilestones, percentage: progressPct } = milestoneProgress(c.milestones)
 
                   return (
                     <TableRow key={c.id} className="cursor-pointer group">

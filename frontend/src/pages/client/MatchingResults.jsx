@@ -1,3 +1,4 @@
+import { useModal } from "../../hooks/useModal"
 import React, { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Sparkles, Star, CheckCircle2, Eye, UserPlus, Filter, ArrowUpDown, Loader2 } from "lucide-react"
@@ -16,6 +17,7 @@ function getScoreColor(score) {
 }
 
 export default function MatchingResults() {
+  const showModal = useModal()
   const [searchParams] = useSearchParams()
   const initialProjectId = searchParams.get("projectId")
   
@@ -59,7 +61,7 @@ export default function MatchingResults() {
 
   const handleInviteFreelancer = async (freelancerId) => {
     if (!projectId) {
-      alert("No project selected. Please select a project first.")
+      await showModal("No project selected. Please select a project first.")
       return
     }
 
@@ -72,10 +74,10 @@ export default function MatchingResults() {
         message: "You've been invited to work on this project based on your skills and experience. We'd love to collaborate with you!"
       })
       
-      alert("Invitation sent successfully! The freelancer will be notified.")
+      await showModal("Invitation sent successfully! The freelancer will be notified.")
     } catch (err) {
       console.error("Invite error:", err)
-      alert(err.message || "Failed to send invitation. Please try again.")
+      await showModal(err.message || "Failed to send invitation. Please try again.")
     } finally {
       setInvitingFreelancer(null)
     }
@@ -97,10 +99,10 @@ export default function MatchingResults() {
           )}
         </div>
         <div className="flex items-center gap-3">
-          <Button variant="outline" className="font-bold text-sm">
+          <Button asChild variant="outline" className="font-bold text-sm"><Link to="/client/freelancers">
             <Filter className="w-4 h-4 mr-2" /> Refine
-          </Button>
-          <Button variant="outline" className="font-bold text-sm">
+          </Link></Button>
+          <Button onClick={() => setMatches(previous => [...previous].reverse())} variant="outline" className="font-bold text-sm">
             <ArrowUpDown className="w-4 h-4 mr-2" /> Sort
           </Button>
         </div>
@@ -136,7 +138,7 @@ export default function MatchingResults() {
             <h3 className="text-xl font-bold">No Matches Found</h3>
             <p className="text-[var(--muted-foreground)] text-sm max-w-md mx-auto">Either you have no active projects or there are no freelancers that fit your requirements right now.</p>
             <Link to="/client/post-project">
-              <Button className="mt-4 font-bold">Post a New Project</Button>
+              <Button asChild className="mt-4 font-bold"><Link to="/client/post-project">Post a New Project</Link></Button>
             </Link>
          </div>
       ) : (

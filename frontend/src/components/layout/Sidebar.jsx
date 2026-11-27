@@ -5,6 +5,7 @@ import {
   UserCircle,
   FolderKanban,
   Users,
+  Mail,
   MessageSquare,
   CircleDollarSign,
   PlusCircle,
@@ -16,6 +17,7 @@ import {
   BarChart3,
   LogOut,
   ChevronLeft,
+  Settings,
   ChevronRight
 } from "lucide-react"
 import { cn } from "../../utils/cn"
@@ -27,7 +29,7 @@ const navConfig = {
     { label: "Profile", to: "/freelancer/profile", icon: UserCircle },
     { label: "Browse Projects", to: "/freelancer/browse-projects", icon: Search },
     { label: "My Projects", to: "/freelancer/projects", icon: FolderKanban },
-    { label: "Referrals", to: "/freelancer/referrals", icon: Users },
+    { label: "Invitations", to: "/freelancer/invitations", icon: Mail },
     { label: "Messages", to: "/freelancer/messages", icon: MessageSquare },
     { label: "Earnings", to: "/freelancer/earnings", icon: CircleDollarSign },
   ],
@@ -50,7 +52,7 @@ const navConfig = {
   ],
 }
 
-export default function Sidebar({ role }) {
+export default function Sidebar({ role, mobile = false, onNavigate }) {
   const location = useLocation()
   const [collapsed, setCollapsed] = React.useState(false)
   const items = navConfig[role] || []
@@ -63,15 +65,25 @@ export default function Sidebar({ role }) {
   return (
     <aside
       className={cn(
-        "fixed left-0 top-16 h-[calc(100vh-64px)] border-r border-[var(--border)] bg-[var(--card)] transition-all duration-300 z-40 hidden md:flex flex-col",
-        collapsed ? "w-16" : "w-64"
+        "border-r border-[var(--border)] bg-[var(--card)] transition-all duration-300 flex-col",
+        mobile ? "flex min-h-0 flex-1 w-full" : "fixed left-0 top-16 h-[calc(100vh-64px)] z-40 hidden md:flex",
+        !mobile && (collapsed ? "w-16" : "w-64")
       )}
     >
       <div className="flex-1 flex flex-col p-3 overflow-y-auto">
-        <div className={cn("px-3 mb-4 transition-opacity", collapsed ? "opacity-0" : "opacity-100")}>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
+        <div className={cn("mb-4 flex min-h-8 items-center", collapsed ? "justify-center" : "justify-between pl-3")}>
+          {!collapsed && <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--muted-foreground)]">
             {role} portal
-          </span>
+          </span>}
+        {!mobile && <Button
+          aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+          variant="ghost"
+          size="icon"
+          className="shrink-0 h-8 w-8"
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+        </Button>}
         </div>
 
         <nav className="space-y-1">
@@ -83,6 +95,8 @@ export default function Sidebar({ role }) {
               <Link
                 key={item.to}
                 to={item.to}
+                onClick={onNavigate}
+                aria-label={item.label}
                 className={cn(
                   "flex items-center gap-3 px-3 py-2 rounded-md transition-all duration-200 group relative",
                   isActive
@@ -105,7 +119,19 @@ export default function Sidebar({ role }) {
       </div>
 
       <div className="p-3 border-t border-[var(--border)] flex flex-col gap-1">
+        <Link
+          to={`/${role}/settings`}
+          onClick={onNavigate}
+          aria-label="Settings"
+          aria-current={location.pathname === `/${role}/settings` ? "page" : undefined}
+          title={collapsed ? "Settings" : undefined}
+          className={cn("flex items-center gap-3 px-3 py-2 rounded-md transition-colors", location.pathname === `/${role}/settings` ? "bg-[var(--secondary)] text-[var(--secondary-foreground)] font-semibold" : "text-[var(--muted-foreground)] hover:bg-[var(--muted)] hover:text-[var(--foreground)]")}
+        >
+          <Settings className="w-5 h-5 shrink-0" />
+          {!collapsed && <span className="text-sm">Settings</span>}
+        </Link>
         <button
+          aria-label="Sign Out"
           onClick={handleLogout}
           className={cn(
             "flex items-center gap-3 px-3 py-2 rounded-md text-[var(--muted-foreground)] hover:bg-[var(--destructive)]/10 hover:text-[var(--destructive)] transition-all duration-200 group relative w-full text-left"
@@ -120,14 +146,7 @@ export default function Sidebar({ role }) {
           )}
         </button>
 
-        <Button
-          variant="ghost"
-          size="icon"
-          className="self-center mt-2"
-          onClick={() => setCollapsed(!collapsed)}
-        >
-          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-        </Button>
+
       </div>
     </aside>
   )

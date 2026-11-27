@@ -160,68 +160,16 @@ class ContractService:
             return {"error": str(e), "status": 500}
 
     def submit_milestone(self, milestone_id, user_id):
-        """Freelancer submits work for a milestone."""
-        milestone = self.repo.get_milestone_by_id(milestone_id)
-        if not milestone:
-            return {"error": "Milestone not found", "status": 404}
-        
-        contract = milestone.contract
-        # Must be the freelancer
-        participant_error = self.validator.validate_contract_participant(contract, user_id, required_role='freelancer')
-        if participant_error: return participant_error
-
-        # If it's pending, let's auto-fund it for now (escrow sim)
-        if milestone.status == 'pending':
-            milestone.status = 'funded'
-
-        # Validate transition to submitted
-        msg_error = self.validator.validate_milestone_transition(milestone, 'submitted')
-        if msg_error: return msg_error
-
-        try:
-            milestone.status = 'submitted'
-            db.session.commit()
-            return {"data": milestone, "status": 200}
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            return {"error": str(e), "status": 500}
+        from services.milestone_service import MilestoneService
+        return MilestoneService().submit_milestone(milestone_id, user_id)
 
     def approve_milestone(self, milestone_id, user_id):
-        """Client approves a submitted milestone, triggering release."""
-        milestone = self.repo.get_milestone_by_id(milestone_id)
-        if not milestone:
-            return {"error": "Milestone not found", "status": 404}
-        
-        contract = milestone.contract
-        # Must be the client
-        participant_error = self.validator.validate_contract_participant(contract, user_id, required_role='client')
-        if participant_error: return participant_error
-
-        # Validate transition to approved
-        msg_error = self.validator.validate_milestone_transition(milestone, 'approved')
-        if msg_error: return msg_error
-
-        try:
-            milestone.status = 'approved'
-            db.session.commit()
-
-            # Trigger actual payment release record
-            release_result = self.escrow.release_payment(milestone.id, contract.id)
-            if 'error' in release_result:
-                return release_result
-
-            # Check if all milestones are done to complete the contract
-            if self.repo.get_all_milestones_completed(contract.id):
-                self.complete_contract(contract.id)
-
-            return {"data": milestone, "status": 200}
-        except SQLAlchemyError as e:
-            db.session.rollback()
-            return {"error": str(e), "status": 500}
+        from services.milestone_service import MilestoneService
+        return MilestoneService().approve_milestone(milestone_id, user_id)
 
     def add_milestone(self, contract_id, user_id, data):
         """Add a new milestone to an existing contract (Client only)."""
-        contract = self.repo.get_contract_by_id(contract_id)
+        contract = Contract.query.filter_by(id=contract_id).with_for_update().populate_existing().first()
         if not contract:
             return {"error": "Contract not found", "status": 404}
 

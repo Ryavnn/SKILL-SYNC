@@ -1,3 +1,4 @@
+import { useModal } from "../../hooks/useModal"
 import React, { useState, useEffect } from "react"
 import { useParams, Link, useNavigate } from "react-router-dom"
 import { motion, AnimatePresence } from "framer-motion"
@@ -10,11 +11,13 @@ import { Button } from "../../components/ui/button"
 import { Badge } from "../../components/ui/badge"
 import { Input } from "../../components/ui/input"
 import { Textarea } from "../../components/ui/textarea"
-import { clientApi, proposalApi, contractApi } from "../../services/api"
+import { clientApi, proposalApi, contractApi, messagingApi } from "../../services/api"
 
 export default function FreelancerProjectView() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const showModal = useModal()
+  const [openingMessages, setOpeningMessages] = useState(false)
   
   const [project, setProject] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -71,6 +74,17 @@ export default function FreelancerProjectView() {
     } catch (err) {
       console.error("Failed to fetch contract:", err)
     }
+  }
+
+  const openMessages = async () => {
+    if (!project?.clientId || openingMessages) return
+    setOpeningMessages(true)
+    try {
+      const response = await messagingApi.getOrCreateThread({ participant_id: project.clientId, project_id: project.id })
+      navigate("/freelancer/messages", { state: { threadId: response.data.id } })
+    } catch (err) {
+      await showModal(err.message || "Could not open messages. Please try again.")
+    } finally { setOpeningMessages(false) }
   }
 
   const handleAcceptContract = async () => {
@@ -286,7 +300,9 @@ export default function FreelancerProjectView() {
                       {submitting ? <Loader2 className="w-5 h-5 animate-spin" /> : "Accept Contract & Start Work"}
                     </Button>
                     <Button 
-                      variant="outline" 
+                      variant="outline"
+                      onClick={openMessages}
+                      disabled={openingMessages}
                       className="border-white/20 text-white hover:bg-white/10 font-black uppercase tracking-widest text-[11px] h-14 rounded-2xl"
                     >
                       Request Revision
@@ -385,8 +401,8 @@ export default function FreelancerProjectView() {
                       "Remember to communicate through the Slack-Sync integrated chat for payment protection."
                     </p>
                  </div>
-                 <Button className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black uppercase tracking-widest text-[10px] h-10 rounded-xl">
-                    Open Messages
+                 <Button onClick={openMessages} disabled={openingMessages || !project.clientId} className="w-full bg-slate-900 hover:bg-slate-800 text-white font-black uppercase tracking-widest text-[10px] h-10 rounded-xl">
+                    {openingMessages ? "Opening..." : "Open Messages"}
                  </Button>
               </CardContent>
             </Card>

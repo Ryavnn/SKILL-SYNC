@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback, useRef } from "react"
 import { motion } from "framer-motion"
 import { useNavigate } from "react-router-dom"
 import { FolderKanban, CheckCircle2, Clock, XCircle, Eye, ArrowRight, Loader2, AlertCircle } from "lucide-react"
@@ -7,6 +7,7 @@ import { Button } from "../../components/ui/button"
 import { Badge } from "../../components/ui/badge"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../../components/ui/tabs"
 import { contractApi, freelancerApi } from "../../services/api"
+import { milestoneProgress, projectContract } from "../../utils/projectProgress"
 
 export default function FreelancerProjects() {
   const navigate = useNavigate()
@@ -14,28 +15,40 @@ export default function FreelancerProjects() {
   const [assignedProjects, setAssignedProjects] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  const requestVersion = useRef(0)
 
-  useEffect(() => {
-    fetchData()
-  }, [])
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async (showLoading = true) => {
+    const version = ++requestVersion.current
     try {
-      setLoading(true)
+      if (showLoading) setLoading(true)
       const [contractsRes, projectsRes] = await Promise.all([
         contractApi.getContracts(),
         freelancerApi.getProjects()
       ])
+      if (version !== requestVersion.current) return
       setContracts(contractsRes.data || [])
       setAssignedProjects(projectsRes.data || [])
       setError(null)
     } catch (err) {
-      console.error(err)
+      if (version !== requestVersion.current) return
       setError(err.message || "Failed to load projects/contracts")
     } finally {
-      setLoading(false)
+      if (version === requestVersion.current) setLoading(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    const cancelPending = () => { ++requestVersion.current }
+    fetchData()
+    const refresh = () => { if (!document.hidden) fetchData(false) }
+    window.addEventListener("focus", refresh)
+    const interval = setInterval(refresh, 15000)
+    return () => {
+      cancelPending()
+      window.removeEventListener("focus", refresh)
+      clearInterval(interval)
+    }
+  }, [fetchData])
 
   const handleAction = async (id, action) => {
     try {
@@ -72,7 +85,7 @@ export default function FreelancerProjects() {
   // Projects that this freelancer is assigned to
   const allActiveEngagements = assignedProjects.map(p => {
     // Find if there is an associated contract
-    const contract = contracts.find(c => c.projectId === p.id)
+    const contract = projectContract(contracts, p.id)
     return {
       ...p,
       contract: contract,
@@ -94,7 +107,7 @@ export default function FreelancerProjects() {
       <div className="flex flex-col items-center justify-center p-20 text-red-500">
         <AlertCircle className="w-8 h-8 mb-4 border-red-500" />
         <p className="font-bold">{error}</p>
-        <Button onClick={fetchData} variant="outline" className="mt-4">Try Again</Button>
+        <Button onClick={() => fetchData()} variant="outline" className="mt-4">Try Again</Button>
       </div>
     )
   }
@@ -125,9 +138,7 @@ export default function FreelancerProjects() {
               const project = eng
               const contract = eng.contract
 
-              const totalMilestones = contract?.milestones?.length || 0
-              const completedMilestones = contract?.milestones?.filter(m => m.status === 'completed' || m.status === 'approved').length || 0
-              const progressPct = totalMilestones === 0 ? 0 : Math.round((completedMilestones / totalMilestones) * 100)
+              const progress = milestoneProgress(contract?.milestones)
 
               return (
                 <motion.div key={project.id} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
@@ -159,16 +170,19 @@ export default function FreelancerProjects() {
 
                         <div className="flex items-center gap-6">
                           {contract && (
-                            <div className="w-32">
+                            <div className="w-48">
                               <div className="flex justify-between text-xs font-bold mb-1">
-                                <span>{progressPct}% Done</span>
+                                <span>{progress.total ? `${progress.percentage}% Done` : "No milestones yet"}</span>
                                 <span className="text-[9px] text-[var(--muted-foreground)] uppercase italic">
                                   {contract.status}
                                 </span>
                               </div>
-                              <div className="h-1.5 bg-[var(--muted)] rounded-full overflow-hidden">
-                                <div className="h-full bg-[var(--primary)] rounded-full transition-all" style={{ width: `${progressPct}%` }} />
-                              </div>
+                              {progress.total > 0 && <>
+                                <div role="progressbar" aria-label={`${project.title} approved milestones`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percentage} aria-valuetext={`${progress.done} of ${progress.total} approved; ${progress.awaitingReview} awaiting review`} className="h-1.5 bg-[var(--muted)] rounded-full overflow-hidden">
+                                  <div className="h-full bg-[var(--primary)] rounded-full transition-all" style={{ width: `${progress.percentage}%` }} />
+                                </div>
+                                <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">{progress.done} of {progress.total} approved{progress.awaitingReview > 0 ? ` · ${progress.awaitingReview} awaiting review` : ""}</p>
+                              </>}
                             </div>
                           )}
                           <Button variant="ghost" size="icon" className="group-hover:translate-x-1 transition-transform">

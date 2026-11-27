@@ -86,7 +86,7 @@ export default function AdminUsers() {
                   <TableCell className="text-sm text-[var(--muted-foreground)]">{new Date(u.created_at).toLocaleDateString()}</TableCell>
                    <TableCell className="text-right pr-6">
                     <div className="flex justify-end gap-1">
-                      <Button variant="ghost" size="icon" title="Email"><Mail className="w-4 h-4" /></Button>
+                      <Button asChild variant="ghost" size="icon" title="Email"><a href={`mailto:${u.email}`} aria-label={`Email ${u.name}`}><Mail className="w-4 h-4" /></a></Button>
                       <Button 
                         variant="ghost" 
                         size="icon" 

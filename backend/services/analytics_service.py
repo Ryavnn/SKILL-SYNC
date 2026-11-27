@@ -34,26 +34,5 @@ class AnalyticsService:
         return summary
 
     def get_dashboard_overview(self):
-        """Fetches the pre-calculated dashboard overview from AnalyticsSummary, or calculates if missing."""
-        summary = AnalyticsSummary.query.get(1)
-        if not summary:
-            summary = self.update_analytics()
-            
-        # Add dynamic live stats that are lightweight (like active users caching could go here)
         stats = self.repo.get_platform_stats()
-        
-        data = {
-            "total_users": summary.total_users,
-            "active_users": stats["active_users"], # Keeping this live as it changes frequently
-            "total_projects": summary.total_projects,
-            "total_contracts": stats["total_contracts"], # Keeping live for now, or move to summary
-            "total_referrals": stats["total_referrals"],
-            "open_disputes": stats["open_disputes"], # Very important to keep live
-            "dispute_rate": summary.dispute_rate,
-            "total_volume": summary.total_volume,
-            "total_payouts": summary.total_revenue,
-            "in_escrow": summary.in_escrow
-        }
-
-        return {"data": data, "status": 200}
-
+        return {'data': {**stats, **self.repo.get_revenue_stats(), 'dispute_rate': round(stats['open_disputes'] / stats['total_contracts'] * 100, 2) if stats['total_contracts'] else 0}, 'status': 200}

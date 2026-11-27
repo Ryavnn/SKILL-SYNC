@@ -13,12 +13,15 @@ class Config:
 
 class DevelopmentConfig(Config):
     DEBUG = True
+    ESCROW_MODE = os.environ.get('ESCROW_MODE', 'paper')
 
 class ProductionConfig(Config):
     DEBUG = False
+    ESCROW_MODE = os.environ.get('ESCROW_MODE', 'live')
 
 class TestingConfig(Config):
     TESTING = True
+    ESCROW_MODE = 'paper'
     SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
     SQLALCHEMY_ENGINE_OPTIONS = {"connect_args": {"check_same_thread": False}}
     DEBUG = True

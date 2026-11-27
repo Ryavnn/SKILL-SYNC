@@ -1,5 +1,5 @@
 from app import db
-from models.contract import Dispute, Milestone
+from models.contract import Contract, Dispute, Milestone
 from models.user import User
 from repositories.contract_repository import ContractRepository
 from services.contract_validation_service import ContractValidationService
@@ -74,6 +74,11 @@ class DisputeService:
         if not admin or admin.role != 'admin':
             return {"error": "Only an admin can resolve disputes", "status": 403}
 
+        # Serialize resolutions on the project balance and reload stale dispute state.
+        milestone = self.repo.get_milestone_by_id(dispute.milestone_id)
+        Contract.query.filter_by(id=milestone.contract_id).with_for_update().populate_existing().first()
+        db.session.refresh(dispute)
+        db.session.refresh(milestone)
         # Validate transition
         transition_error = self.validator.validate_dispute_transition(dispute, 'resolved')
         if transition_error:
@@ -87,37 +92,23 @@ class DisputeService:
             from services.escrow_service import EscrowService
             escrow = EscrowService()
 
+            if resolution_type not in ('refund', 'release', 'split'):
+                return {'error': 'Invalid resolution type', 'status': 400}
             if resolution_type == 'refund':
-                # Refund full amount to client
-                escrow.refund_payment(milestone.id, contract.id)
-                milestone.status = 'pending'  # Reset milestone
-
+                result = escrow._disburse(milestone.id, contract.id, 'refund', commit=False)
+                if 'error' not in result: milestone.status = 'refunded'
             elif resolution_type == 'release':
-                # Pay freelancer
                 milestone.status = 'approved'
-                db.session.flush()
-                escrow.release_payment(milestone.id, contract.id)
-
-            elif resolution_type == 'split':
-                # 50/50 split — refund half, release half
-                half_amount = milestone.amount / Decimal('2')
-                escrow.refund_payment(milestone.id, contract.id, amount=half_amount)
-
-                # For the release half, mark approved then release
-                milestone.status = 'approved'
-                db.session.flush()
-
-                # Create a partial release transaction
-                from models.contract import EscrowTransaction
-                txn = EscrowTransaction(
-                    contract_id=contract.id,
-                    milestone_id=milestone.id,
-                    amount=half_amount,
-                    type='release',
-                    status='completed'
-                )
-                db.session.add(txn)
-                milestone.status = 'released'
+                result = escrow.release_payment(milestone.id, contract.id, commit=False)
+            else:
+                refund_amount = (milestone.amount / Decimal('2')).quantize(Decimal('0.01'))
+                result = escrow._disburse(milestone.id, contract.id, 'refund', amount=refund_amount, commit=False)
+                if 'error' not in result:
+                    milestone.status = 'approved'
+                    result = escrow._disburse(milestone.id, contract.id, 'release', amount=milestone.amount - refund_amount, commit=False)
+            if 'error' in result:
+                db.session.rollback()
+                return result
 
             # Resolve the dispute
             dispute.status = 'resolved'

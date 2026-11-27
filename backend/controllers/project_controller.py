@@ -68,6 +68,9 @@ class ProjectController:
         
         filters = {}
         if status: filters['status'] = status
+        # Marketplace availability is separate from owner/workspace listings.
+        if request.args.get('marketplace', '').lower() == 'true':
+            filters['marketplace'] = True
         
         # If user is a client, override or set client_id to their own ID
         # (This ensures clients only see their own projects unless they are an admin)

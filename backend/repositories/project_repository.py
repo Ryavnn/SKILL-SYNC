@@ -36,6 +36,12 @@ class ProjectRepository:
     def get_all_projects(filters=None):
         query = Project.query
         if filters:
+            if filters.get('marketplace'):
+                # Both conditions matter: assignment can precede a status update.
+                query = query.filter(
+                    Project.status == 'open',
+                    Project.assigned_freelancer_id.is_(None)
+                )
             if 'status' in filters:
                 query = query.filter_by(status=filters['status'])
             if 'client_id' in filters:

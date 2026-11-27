@@ -1,3 +1,4 @@
+import { downloadCsv } from "./report"
 import React, { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { CircleDollarSign, TrendingUp, ArrowUpRight, Wallet, Download, Loader2 } from "lucide-react"
@@ -10,6 +11,7 @@ import { paymentApi } from "../../services/api"
 export default function FreelancerEarnings() {
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState({ total_earned: "0", pending: "0", contracts: [] })
+  const [error, setError] = useState("")
   const [transactions, setTransactions] = useState([])
 
   useEffect(() => {
@@ -18,14 +20,14 @@ export default function FreelancerEarnings() {
       paymentApi.getPayments()
     ]).then(([earningsRes, paymentsRes]) => {
       setStats(earningsRes.data || { total_earned: "0", pending: "0", contracts: [] })
-      setTransactions(paymentsRes.data || [])
-    }).catch(err => console.error(err))
+      setTransactions((paymentsRes.data || []).filter(transaction => transaction.type === 'release'))
+    }).catch(err => setError(err.message || "Could not load earnings."))
       .finally(() => setLoading(false))
   }, [])
 
   // Calculate Avg Per Project
   const activeContracts = stats.contracts ? stats.contracts.length : 0
-  const totalNumber = parseFloat(stats.total_earned) || 0
+  const totalNumber = Number(stats.paper_earned || 0)
   const avgProject = activeContracts > 0 ? (totalNumber / activeContracts) : 0
 
   return (
@@ -33,17 +35,18 @@ export default function FreelancerEarnings() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight">Earnings</h1>
-          <p className="text-[var(--muted-foreground)]">Track your income and milestone payments.</p>
+          <p className="text-[var(--muted-foreground)]">Track paper-money earnings and milestone releases. Demo funds are not cash payouts.</p>
         </div>
-        <Button variant="outline" className="font-bold"><Download className="w-4 h-4 mr-2" /> Export Statement</Button>
+        <Button disabled={loading || Boolean(error)} onClick={() => downloadCsv("payment-statement", [["Money mode", stats.payment_mode || "live"], ["Paper earned (KSh)", stats.paper_earned || 0], ["Live earned (KSh)", stats.live_earned || 0], ["Pending (KSh)", stats.pending], [], ["Date", "Money mode", "Type", "Amount (KSh)", "Status"], ...transactions.map(t => [t.created_at, t.payment_mode || "live", "Milestone payout", t.amount, t.status])])} variant="outline" className="font-bold"><Download className="w-4 h-4 mr-2" /> Export Statement</Button>
       </div>
 
+      {error && <p role="alert" className="text-red-600">{error}</p>}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {[
-          { label: "Total Earnings", value: `KSh ${parseFloat(stats.total_earned).toLocaleString()}`, icon: CircleDollarSign, color: "text-emerald-600", bg: "bg-emerald-50", change: "+18%" },
-          { label: "Pending Payouts", value: `KSh ${parseFloat(stats.pending).toLocaleString()}`, icon: Wallet, color: "text-orange-600", bg: "bg-orange-50", change: null },
+          { label: "Paper Earnings", value: `KSh ${Number(stats.paper_earned || 0).toLocaleString()}`, icon: CircleDollarSign, color: "text-emerald-600", bg: "bg-emerald-50", change: null },
+          { label: "Pending Milestone Earnings", value: `KSh ${Number(stats.paper_pending || 0).toLocaleString()}`, icon: Wallet, color: "text-orange-600", bg: "bg-orange-50", change: null },
           { label: "Active Contracts", value: activeContracts.toString(), icon: TrendingUp, color: "text-indigo-600", bg: "bg-indigo-50", change: null },
-          { label: "Avg. Per Project", value: `KSh ${Math.round(avgProject).toLocaleString()}`, icon: ArrowUpRight, color: "text-blue-600", bg: "bg-blue-50", change: null },
+          { label: "Avg. Paper Per Project", value: `KSh ${Math.round(avgProject).toLocaleString()}`, icon: ArrowUpRight, color: "text-blue-600", bg: "bg-blue-50", change: null },
         ].map((s, i) => (
           <motion.div key={s.label} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.1 }}>
             <Card className="border-none shadow-sm card-shadow bg-[var(--card)]">
@@ -60,46 +63,17 @@ export default function FreelancerEarnings() {
         ))}
       </div>
 
-      {/* Earnings Chart Placeholder */}
+      {Number(stats.live_earned || 0) > 0 && <p>Legacy live earnings: KSh {Number(stats.live_earned).toLocaleString()}. These are separate from paper funds.</p>}
+      {/* Payout History */}
       <Card className="border-none shadow-sm card-shadow bg-[var(--card)]">
         <CardHeader>
-          <CardTitle className="text-lg font-bold">Monthly Overview (Prototype)</CardTitle>
-          <CardDescription>Earnings trend across the last 6 months.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-end gap-3 h-40">
-            {[28, 45, 62, 38, 75, 90].map((h, i) => (
-              <motion.div
-                key={i}
-                initial={{ height: 0 }}
-                animate={{ height: `${h}%` }}
-                transition={{ delay: 0.3 + i * 0.08, duration: 0.8 }}
-                className="flex-1 bg-gradient-to-t from-indigo-500 to-indigo-400 rounded-t-md relative group cursor-pointer"
-              >
-                <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 text-[10px] font-bold bg-[var(--foreground)] text-[var(--background)] px-2 py-0.5 rounded transition-opacity whitespace-nowrap">
-                  KSh {Math.round(h * 4500).toLocaleString()}
-                </div>
-              </motion.div>
-            ))}
-          </div>
-          <div className="flex gap-3 mt-2">
-            {["May", "Jun", "Jul", "Aug", "Sep", "Oct"].map(m => (
-              <span key={m} className="flex-1 text-center text-[10px] font-bold text-[var(--muted-foreground)]">{m}</span>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Transaction History */}
-      <Card className="border-none shadow-sm card-shadow bg-[var(--card)]">
-        <CardHeader>
-          <CardTitle className="text-lg font-bold">Transaction History</CardTitle>
+          <CardTitle className="text-lg font-bold">Payout History</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
              <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-indigo-600" /></div>
           ) : transactions.length === 0 ? (
-             <div className="text-center py-10 text-[var(--muted-foreground)]">No transactions found.</div>
+             <div className="text-center py-10 text-[var(--muted-foreground)]">No milestone payouts yet.</div>
           ) : (
             <Table>
               <TableHeader>
@@ -117,7 +91,7 @@ export default function FreelancerEarnings() {
                   <TableRow key={t.id}>
                     <TableCell className="pl-6 font-semibold">{t.project_title || "Unknown Project"}</TableCell>
                     <TableCell className="text-sm">{t.client_name || "Unknown"}</TableCell>
-                    <TableCell><Badge variant="outline" className="text-[10px] font-bold uppercase">{t.type}</Badge></TableCell>
+                    <TableCell><Badge variant="outline" className="text-[10px] font-bold uppercase">Milestone payout - {t.payment_mode || "live"}</Badge></TableCell>
                     <TableCell><Badge variant={t.status === "completed" ? "success" : "secondary"} className="text-[10px] font-bold uppercase">{t.status}</Badge></TableCell>
                     <TableCell className="text-right font-bold text-emerald-600">
                       {t.type === 'release' ? '+' : ''}KSh {parseFloat(t.amount).toLocaleString()}

@@ -1,6 +1,7 @@
 from app import db
 from models.contract import Contract, Milestone, EscrowTransaction, Dispute
 from sqlalchemy.exc import SQLAlchemyError
+from decimal import Decimal
 
 
 class ContractRepository:
@@ -72,12 +73,12 @@ class ContractRepository:
             status='completed'
         ).all()
 
-        balance = 0
+        balance = Decimal("0")
         for txn in transactions:
             if txn.type == 'deposit':
-                balance += float(txn.amount)
+                balance += txn.amount
             elif txn.type in ('release', 'refund'):
-                balance -= float(txn.amount)
+                balance -= txn.amount
 
         return balance
 

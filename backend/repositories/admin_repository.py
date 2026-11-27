@@ -67,15 +67,21 @@ class AdminRepository:
         }
 
     def get_revenue_stats(self):
-        """Calculate total platform volume and revenue indicators."""
-        total_deposited = db.session.query(func.sum(EscrowTransaction.amount)).filter_by(type='deposit', status='completed').scalar() or 0
-        total_released = db.session.query(func.sum(EscrowTransaction.amount)).filter_by(type='release', status='completed').scalar() or 0
-        
-        return {
-            "total_volume": float(total_deposited),
-            "total_payouts": float(total_released),
-            "in_escrow": float(total_deposited - total_released)
-        }
+        from flask import current_app
+        from decimal import Decimal
+        mode = current_app.config.get('ESCROW_MODE', 'live')
+        result = {'payment_mode': mode}
+        for label, demo in [('paper', True), ('live', False)]:
+            txns = EscrowTransaction.query.filter_by(is_demo=demo, status='completed').all()
+            deposited = sum((t.amount for t in txns if t.type == 'deposit'), Decimal('0'))
+            released = sum((t.amount for t in txns if t.type == 'release'), Decimal('0'))
+            refunded = sum((t.amount for t in txns if t.type == 'refund'), Decimal('0'))
+            result[label + '_volume'] = float(deposited)
+            result[label + '_payouts'] = float(released)
+            result[label + '_in_escrow'] = float(deposited - released - refunded)
+        for destination, suffix in [('total_volume', 'volume'), ('total_payouts', 'payouts'), ('in_escrow', 'in_escrow')]:
+            result[destination] = result[mode + '_' + suffix]
+        return result
 
     # --- Audit Logging ---
     def save_log(self, log_entry):

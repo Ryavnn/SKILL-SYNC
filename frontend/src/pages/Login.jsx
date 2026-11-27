@@ -1,7 +1,8 @@
+import Wordmark from "../components/Wordmark"
 import React, { useState } from "react"
 import { motion } from "framer-motion"
 import { Link, useNavigate } from "react-router-dom"
-import { Mail, Lock, ArrowRight, Loader2, Zap } from "lucide-react"
+import { Mail, Lock, ArrowRight, Loader2 } from "lucide-react"
 import { useAuth } from "../hooks/useAuth"
 import { Button } from "../components/ui/button"
 import { Input } from "../components/ui/input"
@@ -34,11 +35,8 @@ export default function Login() {
         className="w-full max-w-md"
       >
         <div className="text-center mb-8 space-y-2">
-          <Link to="/" className="inline-flex items-center gap-2 mb-4">
-             <div className="w-10 h-10 bg-[var(--primary)] rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/20">
-               <Zap className="fill-white text-white w-5 h-5" />
-             </div>
-          </Link>
+          <Wordmark className="inline-block mb-4" />
+
           <h1 className="text-3xl font-extrabold tracking-tight">Welcome back</h1>
           <p className="text-[var(--muted-foreground)]">Login to manage your SkillSync portal.</p>
         </div>

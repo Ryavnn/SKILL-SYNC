@@ -1,3 +1,4 @@
+import { useModal } from "../../hooks/useModal"
 import React from "react"
 import { useParams, useLocation, useNavigate } from "react-router-dom"
 import { motion } from "framer-motion"
@@ -10,11 +11,19 @@ import { Avatar, AvatarFallback } from "../../components/ui/avatar"
 import { userApi, freelancerApi, clientApi, invitationApi, messagingApi } from "../../services/api"
 
 export default function ProfileView() {
+  const showModal = useModal()
   const { id } = useParams()
   const location = useLocation()
   const navigate = useNavigate()
   const isClientView = location.pathname.startsWith('/client/')
   
+  const shareProfile = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: "Freelancer profile", url: window.location.href })
+      else if (navigator.clipboard) { await navigator.clipboard.writeText(window.location.href); await showModal("Profile link copied.") }
+      else await showModal(window.location.href, { title: "Profile link" })
+    } catch (error) { if (error.name !== "AbortError") await showModal(window.location.href, { title: "Copy this profile link" }) }
+  }
   const [profile, setProfile] = React.useState(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState(null)
@@ -33,7 +42,7 @@ export default function ProfileView() {
       })
     } catch (err) {
       console.error("Messaging error:", err)
-      alert("Failed to start conversation. Please try again.")
+      await showModal("Failed to start conversation. Please try again.")
     } finally {
       setMessaging(false)
     }
@@ -88,11 +97,11 @@ export default function ProfileView() {
     }
   }, [id, isClientView])
 
-  const handleInviteClick = () => {
+  const handleInviteClick = async () => {
     if (!isClientView) return
     
     if (myProjects.length === 0) {
-      alert("You don't have any active projects. Please create a project first.")
+      await showModal("You don't have any active projects. Please create a project first.")
       return
     }
     
@@ -113,11 +122,11 @@ export default function ProfileView() {
         message: "You've been invited to work on this project based on your skills and experience. We'd love to collaborate with you!"
       })
       
-      alert("Invitation sent successfully! The freelancer will be notified.")
+      await showModal("Invitation sent successfully! The freelancer will be notified.")
       setShowProjectSelector(false)
     } catch (err) {
       console.error("Invite error:", err)
-      alert(err.message || "Failed to send invitation. Please try again.")
+      await showModal(err.message || "Failed to send invitation. Please try again.")
     } finally {
       setInviting(false)
     }
@@ -194,8 +203,8 @@ export default function ProfileView() {
                   </Button>
                 )}
                 {!isClientView && (
-                  <Button className="font-bold shadow-lg shadow-indigo-500/20">
-                    <UserPlus className="w-4 h-4 mr-2" /> Hire
+                  <Button onClick={shareProfile} className="font-bold shadow-lg shadow-indigo-500/20">
+                    <ExternalLink className="w-4 h-4 mr-2" /> Share Profile
                   </Button>
                 )}
               </div>

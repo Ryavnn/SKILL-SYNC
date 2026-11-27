@@ -1,7 +1,8 @@
+import Wordmark from "../components/Wordmark"
 import React, { useState } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { Link, useNavigate } from "react-router-dom"
-import { User, Briefcase, Mail, Lock, ArrowRight, Loader2, Zap, CheckCircle2 } from "lucide-react"
+import { User, Briefcase, Mail, Lock, ArrowRight, Loader2, CheckCircle2 } from "lucide-react"
 import { useAuth } from "../hooks/useAuth"
 import { Button } from "../components/ui/button"
 import { Input } from "../components/ui/input"
@@ -36,11 +37,8 @@ export default function Register() {
         className="w-full max-w-2xl"
       >
         <div className="text-center mb-8">
-          <Link to="/" className="inline-flex items-center gap-2 mb-4">
-            <div className="w-10 h-10 bg-[var(--primary)] rounded-xl flex items-center justify-center shadow-lg shadow-indigo-500/20">
-              <Zap className="fill-white text-white w-5 h-5" />
-            </div>
-          </Link>
+          <Wordmark className="inline-block mb-4" />
+
           <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight">Create your account</h1>
           <p className="text-[var(--muted-foreground)] mt-2">Join the global network of IT excellence.</p>
         </div>
